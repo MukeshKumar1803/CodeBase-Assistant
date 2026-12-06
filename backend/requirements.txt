@@ -1,0 +1,24 @@
+# API layer
+fastapi>=0.111
+uvicorn[standard]>=0.30
+sse-starlette>=2.1
+pydantic>=2.7
+httpx>=0.27
+
+# Ingestion (Person 1)
+# Note: llama-index-core removed — we now use tree-sitter directly (chunker.py)
+tree-sitter>=0.21
+tree-sitter-languages>=1.10
+pathspec>=0.12
+
+# Embeddings (Person 1)
+transformers>=4.40
+torch>=2.2
+einops>=0.7        # required by jina-embeddings-v2-base-code's custom modeling code
+
+# Retrieval (Person 2)
+chromadb>=0.5
+rank-bm25>=0.2
+
+# Dev / eval (Person 4)
+pytest>=8.2

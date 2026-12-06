@@ -1,0 +1,66 @@
+{
+  "repo": "zustand",
+  "description": "Small, fast state management library for React. TypeScript source.",
+  "queries": [
+    {
+      "question": "How is the create function implemented for creating a store?",
+      "correct_chunk_ids": ["src/react.ts"],
+      "expected_answer_summary": "create() function creates a store using createStore and wraps it with useStore hook for React integration."
+    },
+    {
+      "question": "How does the subscribe function work for listening to state changes?",
+      "correct_chunk_ids": ["src/vanilla.ts"],
+      "expected_answer_summary": "subscribe adds a listener to the listeners Set, returns an unsubscribe function that removes it."
+    },
+    {
+      "question": "How is the setState function implemented in the vanilla store?",
+      "correct_chunk_ids": ["src/vanilla.ts"],
+      "expected_answer_summary": "setState accepts partial state or an updater function, merges with current state, and notifies all listeners."
+    },
+    {
+      "question": "How does the middleware system work?",
+      "correct_chunk_ids": ["src/middleware.ts"],
+      "expected_answer_summary": "Middleware wraps the store creation function, intercepting setState and getState to add functionality like devtools, persist, immer."
+    },
+    {
+      "question": "How does the persist middleware save and restore state?",
+      "correct_chunk_ids": ["src/middleware/persist.ts"],
+      "expected_answer_summary": "persist middleware uses a storage adapter (localStorage by default) to save state on every change and restore it on store creation."
+    },
+    {
+      "question": "How does useStore hook integrate with React for re-rendering?",
+      "correct_chunk_ids": ["src/react.ts"],
+      "expected_answer_summary": "useStore uses useSyncExternalStore (React 18) to subscribe to the store and trigger re-renders when selected state changes."
+    },
+    {
+      "question": "How is the shallow comparison utility implemented?",
+      "correct_chunk_ids": ["src/vanilla/shallow.ts", "src/shallow.ts"],
+      "expected_answer_summary": "shallow() does a one-level equality check on objects/arrays/maps/sets, comparing keys and values without deep recursion."
+    },
+    {
+      "question": "How does the devtools middleware connect to Redux DevTools?",
+      "correct_chunk_ids": ["src/middleware/devtools.ts"],
+      "expected_answer_summary": "devtools middleware connects to window.__REDUX_DEVTOOLS_EXTENSION__ and sends actions/state to the Redux DevTools browser extension."
+    },
+    {
+      "question": "How is the immer middleware implemented?",
+      "correct_chunk_ids": ["src/middleware/immer.ts"],
+      "expected_answer_summary": "immer middleware wraps setState to pass the state through immer's produce function, allowing mutable-style updates."
+    },
+    {
+      "question": "How does the app handle GraphQL subscriptions in zustand?",
+      "correct_chunk_ids": [],
+      "expected_answer_summary": ""
+    },
+    {
+      "question": "Where is the database migration logic?",
+      "correct_chunk_ids": [],
+      "expected_answer_summary": ""
+    },
+    {
+      "question": "How does zustand implement server-side rendering with Next.js?",
+      "correct_chunk_ids": [],
+      "expected_answer_summary": ""
+    }
+  ]
+}

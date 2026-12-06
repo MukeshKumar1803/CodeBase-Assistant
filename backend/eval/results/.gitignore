@@ -1,0 +1,4 @@
+# Eval results are generated per-run — don't commit large JSON reports.
+# Commit only baseline summaries when establishing Phase 5/6 baselines.
+*.json
+!.gitkeep

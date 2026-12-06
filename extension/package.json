@@ -1,0 +1,64 @@
+{
+  "name": "offline-rag-codebase-assistant",
+  "displayName": "Offline Codebase Assistant",
+  "description": "Ask questions about your JS/TS codebase, answered locally via RAG. No code leaves your machine.",
+  "version": "0.1.0",
+  "publisher": "your-team",
+  "private": true,
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "codebaseAssistant.openChat",
+        "title": "Codebase Assistant: Open Chat"
+      },
+      {
+        "command": "codebaseAssistant.reindex",
+        "title": "Codebase Assistant: Reindex Workspace"
+      },
+      {
+        "command": "codebaseAssistant.pullModel",
+        "title": "Codebase Assistant: Download Model"
+      }
+    ],
+    "views": {
+      "explorer": [
+        {
+          "type": "webview",
+          "id": "codebaseAssistant.chatView",
+          "name": "Codebase Assistant",
+          "icon": "media/icon.svg",
+          "visibility": "visible"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Codebase Assistant",
+      "properties": {
+        "codebaseAssistant.backendUrl": {
+          "type": "string",
+          "default": "http://localhost:8000",
+          "description": "URL of the backend server. Change this if you're running the backend on a different port or machine."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.43",
+    "@types/vscode": "^1.85.0",
+    "typescript": "^5.4.0"
+  }
+}

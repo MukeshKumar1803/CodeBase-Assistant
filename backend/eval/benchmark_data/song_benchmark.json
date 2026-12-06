@@ -1,0 +1,81 @@
+{
+  "repo": "Song",
+  "description": "Full-stack music streaming app (Vite + React frontend, Express + Supabase backend). Uses Zustand for state, JioSaavn API for music, JWT auth with token refresh.",
+  "queries": [
+    {
+      "question": "Where is the play/pause toggle implemented?",
+      "correct_chunk_ids": ["frontend/src/store/playerStore.js"],
+      "expected_answer_summary": "togglePlay function in playerStore.js checks if audio element is paused, handles first interaction after app reload by calling playSong, otherwise calls el.play() or el.pause()."
+    },
+    {
+      "question": "How does the app handle automatic token refresh when a request gets a 401?",
+      "correct_chunk_ids": ["frontend/src/utils/api.js"],
+      "expected_answer_summary": "Response interceptor in api.js catches 401, queues concurrent requests, calls /api/auth/refresh with the refresh token, updates localStorage, and retries the original request."
+    },
+    {
+      "question": "How is the song queue managed and what happens when it runs low?",
+      "correct_chunk_ids": ["frontend/src/store/playerStore.js"],
+      "expected_answer_summary": "Queue is managed in playerStore with addToQueue, playNext, removeFromQueue, moveQueueItem. When queue drops below QUEUE_REFILL_AT (10), fetchSuggestions is called to get recommendations from Saavn API."
+    },
+    {
+      "question": "How does the rate limiting work on the backend?",
+      "correct_chunk_ids": ["backend/src/middleware/rateLimiter.js"],
+      "expected_answer_summary": "Uses express-rate-limit with different limits: apiLimiter (200/15min), authLimiter (10/15min), refreshLimiter (30/15min), musicLimiter (30/1min)."
+    },
+    {
+      "question": "How does the app resolve audio URLs for songs from the library?",
+      "correct_chunk_ids": ["frontend/src/store/playerStore.js"],
+      "expected_answer_summary": "resolveSaavnUrl function checks for existing downloadUrl on the song object (320kbps preferred, then 160kbps), and if missing, fetches full song details from /api/saavn/songs/:id to get the download URL."
+    },
+    {
+      "question": "How does cross-tab authentication syncing work?",
+      "correct_chunk_ids": ["frontend/src/utils/api.js"],
+      "expected_answer_summary": "Uses BroadcastChannel API (auth_token_sync). When one tab refreshes tokens, it posts TOKEN_REFRESHED to the channel. When a tab logs out, it posts LOGOUT. Other tabs listen and update localStorage accordingly."
+    },
+    {
+      "question": "How is the Media Session API used for system media controls?",
+      "correct_chunk_ids": ["frontend/src/store/playerStore.js"],
+      "expected_answer_summary": "setMediaSession sets metadata (title, artist, artwork). Action handlers for play, pause, nexttrack, previoustrack, seekto, seekbackward, seekforward are registered on the singleton audio element. Position state is updated on timeupdate."
+    },
+    {
+      "question": "What state management library is used and how is the player store structured?",
+      "correct_chunk_ids": ["frontend/src/store/playerStore.js"],
+      "expected_answer_summary": "Uses Zustand (create from 'zustand'). Player store manages currentSong, isPlaying, queue, history, shuffle, repeat, volume, progress, duration, autoQueue, searchHistory, stationId."
+    },
+    {
+      "question": "How does the Spotify playlist import feature work?",
+      "correct_chunk_ids": ["backend/src/controllers/saavnController.js"],
+      "expected_answer_summary": "importSpotifyPlaylist in saavnController.js uses spotify-url-info to extract track names and artists from a public Spotify playlist URL, then returns them for the frontend to match against JioSaavn."
+    },
+    {
+      "question": "How is session persistence implemented for the music player?",
+      "correct_chunk_ids": ["frontend/src/store/playerStore.js"],
+      "expected_answer_summary": "saveSession stores currentSong, queue, progress, history, stationId to localStorage. loadSession restores them on startup. Progress is saved every 5 seconds via modulo check in setProgress."
+    },
+    {
+      "question": "What happens when an audio playback error occurs?",
+      "correct_chunk_ids": ["frontend/src/store/playerStore.js"],
+      "expected_answer_summary": "Audio element error handler in getAudio() auto-skips to the next song after 1500ms delay if queue has songs, otherwise sets isPlaying to false."
+    },
+    {
+      "question": "How does the backend proxy requests to the JioSaavn API?",
+      "correct_chunk_ids": ["backend/src/controllers/saavnController.js"],
+      "expected_answer_summary": "proxy function in saavnController.js fetches from SAAVN_URL (env variable), forwards the response as JSON. Used by getSong, getSuggestions, searchSongs, searchArtists, searchPlaylists, getPlaylist, getArtistSongs."
+    },
+    {
+      "question": "How do you make a quantum computer in this codebase?",
+      "correct_chunk_ids": [],
+      "expected_answer_summary": ""
+    },
+    {
+      "question": "Where is the machine learning model trained for song recommendations?",
+      "correct_chunk_ids": [],
+      "expected_answer_summary": ""
+    },
+    {
+      "question": "How does the app handle Bluetooth speaker connections?",
+      "correct_chunk_ids": [],
+      "expected_answer_summary": ""
+    }
+  ]
+}

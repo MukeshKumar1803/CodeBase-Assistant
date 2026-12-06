@@ -1,0 +1,26 @@
+# Extension (TypeScript / VS Code)
+extension/node_modules/
+extension/out/
+extension/.vscode-test/
+*.vsix
+
+# Backend (Python)
+backend/venv/
+**/__pycache__/
+*.py[cod]
+backend/.chroma*/
+backend/.pytest_cache/
+.pytest_cache/
+backend/*.egg-info/
+.env
+
+# Verification scripts & temporary outputs
+backend/verify_*.py
+query_test_output.txt
+
+# Cloned evaluation repositories (restore via backend/eval/clone_repos.py)
+backend/eval/benchmark_data/repos/
+
+# OS / editor
+.DS_Store
+*.log

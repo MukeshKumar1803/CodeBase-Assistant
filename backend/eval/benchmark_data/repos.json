@@ -1,0 +1,16 @@
+{
+  "repos": [
+    {
+      "name": "zustand",
+      "clone_url": "https://github.com/pmndrs/zustand.git",
+      "description": "Small, fast state management library for React. TypeScript, ~40 src files.",
+      "src_dir": "src"
+    },
+    {
+      "name": "Song",
+      "local_path": "C:\\Users\\mk107\\Documents\\Song",
+      "description": "Full-stack music streaming app (Vite + React frontend, Express + Supabase backend).",
+      "src_dir": "."
+    }
+  ]
+}
