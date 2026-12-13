@@ -4,6 +4,9 @@ No pipeline, no backend server, no model downloads needed — this is exactly
 why the harness functions take plain data instead of live API calls.
 """
 
+import pytest
+
+import eval.harness as harness
 from eval.harness import (
     TestCase, RunResult, recall_at_k, retrieval_precision, false_match_rate, run_report,
     _chunk_matches,
@@ -64,8 +67,13 @@ def test_run_report_shape():
     assert report["n_cases"] == 1
     assert "recall_at_5" in report
     assert "false_match_rate" in report
-    assert "citation_accuracy" in report
+    assert "citation_accuracy" not in report
     assert "answer_relevance" in report
+
+
+def test_citation_accuracy_removed():
+    """citation_accuracy metric has been dropped from the eval harness."""
+    assert not hasattr(harness, "citation_accuracy")
 
 
 def test_chunk_matches_exact():
@@ -85,3 +93,62 @@ def test_recall_at_k_file_level_matching():
     case = _case("q1", ["src/react.ts"])
     result = _result(case, ["src/react.ts:42-58", "src/other.ts:1-10"])
     assert recall_at_k([result], k=3) == 1.0
+
+
+def test_chunk_matches_line_overlap():
+    """Line-level IDs match when files match and line ranges overlap."""
+    assert _chunk_matches("src/react.ts:42-58", "src/react.ts:50-70")
+    assert _chunk_matches("src/react.ts:50-70", "src/react.ts:42-58")
+    assert _chunk_matches("src/react.ts:45-50", "src/react.ts:42-58")
+    assert _chunk_matches("src/react.ts:1-100", "src/react.ts:42-58")
+    assert _chunk_matches("src/react.ts:42-58", "src/react.ts:58-70")
+    assert _chunk_matches("src/react.ts:50", "src/react.ts:42-58")
+    assert not _chunk_matches("src/react.ts:42-58", "src/react.ts:59-70")
+    assert not _chunk_matches("src/react.ts:42-58", "src/vanilla.ts:42-58")
+
+
+def test_chunk_matches_asymmetric_and_path_normalization():
+    """Retrieved IDs without valid lines never match line-level ground truth."""
+    assert not _chunk_matches("src/react.ts", "src/react.ts:42-58")
+    assert not _chunk_matches("src/react.ts:58-42", "src/react.ts:42-58")
+    assert not _chunk_matches("src/react.ts:bad", "src/react.ts:42-58")
+    assert not _chunk_matches("src/react.ts:0-10", "src/react.ts:1-10")
+    assert _chunk_matches("src\\react.ts:45-50", "src/react.ts:42-58")
+
+
+@pytest.mark.parametrize(
+    "bad_ground_truth",
+    [
+        "src/react.ts:58-42",
+        "src/react.ts:0-10",
+        "src/react.ts:0",
+        "src/react.ts:abc",
+        "src/react.ts:42-",
+        "src/react.ts:-58",
+        "src/react.ts:10-20-30",
+        "src/react.ts:",
+        ":42-58",
+    ],
+)
+def test_chunk_matches_raises_on_invalid_ground_truth(bad_ground_truth):
+    """Inverted or malformed ground-truth ranges raise ValueError."""
+    with pytest.raises(ValueError):
+        _chunk_matches("src/other.ts:1-10", bad_ground_truth)
+
+
+def test_recall_and_precision_with_line_overlap():
+    """recall_at_k and retrieval_precision credit overlapping line-level hits."""
+    case = _case("q1", ["src/react.ts:42-58"])
+    result = _result(case, ["src/other.ts:1-10", "src/react.ts:50-70"])
+    assert recall_at_k([result], k=2) == 1.0
+    assert retrieval_precision([result], k=2) == 0.5
+
+
+def test_metrics_validate_ground_truth_when_retrieved_empty():
+    """Invalid ground-truth ranges still raise even if retrieved_chunk_ids is empty."""
+    case = _case("q1", ["src/react.ts:58-42"])
+    result = _result(case, [])
+    with pytest.raises(ValueError):
+        recall_at_k([result], k=5)
+    with pytest.raises(ValueError):
+        retrieval_precision([result], k=5)

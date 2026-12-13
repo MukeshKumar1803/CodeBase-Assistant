@@ -60,4 +60,4 @@ A VS Code extension that lets a developer ask natural-language questions about a
 
 ## 7. Success Criteria
 
-Not fixed arbitrarily up front. Concrete metrics (recall@k, latency targets, citation accuracy) are defined once the evaluation harness exists and a baseline has been measured — see `TESTING_EVALUATION_PLAN.md`.
+Not fixed arbitrarily up front. Concrete metrics (recall@k, precision, latency targets) are defined once the evaluation harness exists and a baseline has been measured — see `TESTING_EVALUATION_PLAN.md`.

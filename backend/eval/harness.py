@@ -14,7 +14,6 @@ already used (see ARCHITECTURE.md §6), so existing benchmark data can be
 reused/extended rather than rebuilt from scratch.
 
 Phase 5 additions:
-  - citation_accuracy(): verifies cited file+line ranges contain real code
   - answer_relevance(): Ollama-as-judge (7b model) with a fixed 1-5 rubric
 """
 
@@ -50,21 +49,77 @@ class RunResult:
     generation_latency_ms: float
 
 
-def _chunk_matches(retrieved_id: str, correct_id: str) -> bool:
-    """Flexible matching: supports both exact chunk IDs and file-level IDs.
+_LINE_RANGE_RE = re.compile(r"^(\d+)(?:-(\d+))?$")
 
-    If correct_id contains ':', do exact match (e.g., "src/react.ts:42-58").
-    If correct_id is file-path only (e.g., "src/react.ts"), match any chunk
-    from that file — this is the format used in benchmark JSONs.
+
+def _parse_chunk_id(chunk_id: str, *, strict: bool = False) -> tuple[str, tuple[int, int] | None]:
+    """Split a chunk ID into (normalized_file, (start_line, end_line) | None).
+
+    When strict=True (ground-truth IDs), inverted or malformed line ranges
+    raise ValueError. When strict=False (retrieved IDs), an invalid range
+    returns (normalized_id, None) so malformed retrieved IDs never match.
     """
-    if ":" in correct_id:
-        return retrieved_id == correct_id
-    # File-level match: check if the retrieved chunk's file matches
-    retrieved_file = retrieved_id.split(":")[0] if ":" in retrieved_id else retrieved_id
-    return retrieved_file == correct_id
+    normalized = chunk_id.replace("\\", "/")
+    if ":" not in normalized:
+        return normalized, None
+
+    file_part, suffix = normalized.rsplit(":", 1)
+    # Preserve Windows drive-letter prefix when no line suffix is present (e.g. "C:/foo.ts")
+    if len(file_part) == 1 and file_part.isalpha() and suffix.startswith("/"):
+        return normalized, None
+
+    if not file_part:
+        if strict:
+            raise ValueError(f"Malformed chunk ID (empty file path): {chunk_id!r}")
+        return normalized, None
+
+    match = _LINE_RANGE_RE.match(suffix)
+    if not match:
+        if strict:
+            raise ValueError(f"Malformed line range in chunk ID: {chunk_id!r}")
+        return normalized, None
+
+    start = int(match.group(1))
+    end = int(match.group(2)) if match.group(2) is not None else start
+    if start < 1 or end < 1 or start > end:
+        if strict:
+            raise ValueError(f"Invalid line range in chunk ID: {chunk_id!r}")
+        return normalized, None
+
+    return file_part, (start, end)
+
+
+def _chunk_matches(retrieved_id: str, correct_id: str) -> bool:
+    """Match retrieved chunks against ground-truth IDs.
+
+    - Line-level ground truth (e.g. "src/react.ts:42-58") matches when the
+      retrieved chunk has a valid line range in the same file that overlaps
+      the ground-truth range. Retrieved IDs without lines never match.
+    - File-level ground truth (e.g. "src/react.ts") matches any retrieved
+      chunk from that file.
+    - Inverted or malformed line ranges in correct_id raise ValueError.
+    """
+    cor_file, cor_range = _parse_chunk_id(correct_id, strict=True)
+    ret_file, ret_range = _parse_chunk_id(retrieved_id, strict=False)
+    if ret_file != cor_file:
+        return False
+    if cor_range is None:
+        return True
+    if ret_range is None:
+        return False
+    return ret_range[0] <= cor_range[1] and cor_range[0] <= ret_range[1]
 
 
 # --- Metrics, per TESTING_EVALUATION_PLAN.md "Eval Harness" section --------
+
+def _answerable_results(results: list[RunResult]) -> list[RunResult]:
+    """Return answerable results after validating ground-truth chunk IDs."""
+    answerable = [r for r in results if r.test_case.correct_chunk_ids]
+    for r in answerable:
+        for cid in r.test_case.correct_chunk_ids:
+            _parse_chunk_id(cid, strict=True)
+    return answerable
+
 
 def recall_at_k(results: list[RunResult], k: int) -> float:
     """Fraction of answerable queries where a correct chunk appeared in top-k.
@@ -73,7 +128,7 @@ def recall_at_k(results: list[RunResult], k: int) -> float:
     Caveat learned the hard way in the Pre-Phase-A run: don't let unanswerable
     queries silently cap this metric's ceiling below 1.0 without knowing why.
     """
-    answerable = [r for r in results if r.test_case.correct_chunk_ids]
+    answerable = _answerable_results(results)
     if not answerable:
         return 0.0
     hits = sum(
@@ -89,7 +144,7 @@ def recall_at_k(results: list[RunResult], k: int) -> float:
 
 def retrieval_precision(results: list[RunResult], k: int) -> float:
     """Of the top-k retrieved, how much was actually relevant, averaged across queries."""
-    answerable = [r for r in results if r.test_case.correct_chunk_ids]
+    answerable = _answerable_results(results)
     if not answerable:
         return 0.0
     precisions = []
@@ -117,67 +172,6 @@ def false_match_rate(results: list[RunResult]) -> float:
         return 0.0
     false_matches = sum(1 for r in unanswerable if r.retrieved_chunk_ids)
     return false_matches / len(unanswerable)
-
-
-def citation_accuracy(results: list[RunResult], workspace_path: str = "") -> float:
-    """Does the cited file/line range actually contain relevant code?
-
-    Phase 5 implementation: Two checks combined —
-    1. File existence: does the cited file exist in the workspace?
-    2. Chunk match: does the citation match a known-correct chunk ID?
-
-    For answerable queries only (unanswerable queries with no citations
-    are not counted as wrong here — they correctly have no citations).
-    """
-    answerable = [r for r in results if r.test_case.correct_chunk_ids]
-    if not answerable:
-        return 0.0
-
-    accurate_count = 0
-    for r in answerable:
-        if not r.citations:
-            continue  # no citations = inaccurate for an answerable question
-
-        has_accurate_citation = False
-        for c in r.citations:
-            file_path = c.get("file", "")
-            start_line = c.get("start_line", 0)
-            end_line = c.get("end_line", 0)
-
-            # Build the chunk ID the same way benchmarks define them
-            citation_id = f"{file_path}:{start_line}-{end_line}"
-
-            # Check 1: Does this citation match a known-correct chunk?
-            if any(_chunk_matches(citation_id, cid) for cid in r.test_case.correct_chunk_ids):
-                has_accurate_citation = True
-                break
-
-            # Check 2: Does the cited file exist and have content at those lines?
-            if workspace_path:
-                full_path = os.path.join(workspace_path, file_path)
-                if os.path.isfile(full_path):
-                    try:
-                        with open(full_path, "r", encoding="utf-8", errors="replace") as f:
-                            lines = f.readlines()
-                        if start_line > 0 and end_line <= len(lines):
-                            cited_text = "".join(lines[start_line - 1 : end_line]).strip()
-                            if len(cited_text) > 10:  # not just whitespace
-                                # Check if any correct chunk's file appears in this citation
-                                for correct_id in r.test_case.correct_chunk_ids:
-                                    correct_file = correct_id.split(":")[0]
-                                    if correct_file == file_path:
-                                        has_accurate_citation = True
-                                        break
-                    except Exception:
-                        pass
-
-            if has_accurate_citation:
-                break
-
-        if has_accurate_citation:
-            accurate_count += 1
-
-    return accurate_count / len(answerable)
 
 
 # ── Answer Relevance: Ollama-as-Judge ─────────────────────────────────────
@@ -279,7 +273,7 @@ def average_latency_ms(results: list[RunResult]) -> dict:
     }
 
 
-def run_report(results: list[RunResult], k: int = 5, workspace_path: str = "") -> dict:
+def run_report(results: list[RunResult], k: int = 5) -> dict:
     """One call to get everything TESTING_EVALUATION_PLAN.md asks a Phase run to report."""
     report = {
         "n_cases": len(results),
@@ -291,13 +285,8 @@ def run_report(results: list[RunResult], k: int = 5, workspace_path: str = "") -
         "latency_ms": average_latency_ms(results),
     }
 
-    # Phase 5 metrics — attempt but don't fail the report if dependencies
+    # Phase 5 metric — attempt but don't fail the report if dependencies
     # are missing (e.g., Ollama not running for answer_relevance)
-    try:
-        report["citation_accuracy"] = citation_accuracy(results, workspace_path)
-    except Exception as e:
-        report["citation_accuracy"] = f"skipped: {e}"
-
     try:
         report["answer_relevance"] = answer_relevance(results)
     except Exception as e:

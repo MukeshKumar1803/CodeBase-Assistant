@@ -251,7 +251,7 @@ def run_evaluation(
         session_id = f"eval-{name}-{int(time.time())}-q{i}"
 
     # Step 3: Compute metrics
-    report = run_report(results, k=5, workspace_path=workspace)
+    report = run_report(results, k=5)
     report["repo"] = name
     report["workspace_path"] = workspace
     report["benchmark_file"] = benchmark_path

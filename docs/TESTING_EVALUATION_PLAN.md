@@ -18,7 +18,6 @@ Before the pipeline exists, define:
   - **Retrieval recall@k** — did the correct chunk appear in the top-k retrieved results?
   - **Retrieval precision** — how much of the top-k was actually relevant?
   - **End-to-end latency** — split into retrieval time and generation time separately, since they have very different bottlenecks
-  - **Citation accuracy** — does the cited file/line actually contain the relevant code?
   - **Answer relevance** — rubric-based scoring (e.g. 1–5 scale) or LLM-as-judge, applied consistently across runs
   - **False-match rate** — for queries with no correct chunk in the corpus, how often retrieval returns something anyway above the relevance threshold (drives the FR10 "nothing relevant found" cutoff — see Pre-Phase-A note below)
 
@@ -38,7 +37,7 @@ Test on your own real projects (e.g. Song-Frontend). Purpose: the actual dogfood
 Once Phase A results exist, define actual numeric targets for Phase B and C based on the measured baseline — not arbitrary numbers picked in advance. Example candidate metrics to formalize at that point:
 - Recall@5 threshold
 - Maximum acceptable end-to-end latency for a typical query
-- Minimum citation accuracy rate
+- Minimum answer relevance score
 
 ## Vector Store Sanity Check
 

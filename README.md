@@ -58,9 +58,8 @@ Evaluated end-to-end using the automated harness (`backend/eval/eval_runner.py`)
 
 | Metric | Score | Notes |
 |---|---|---|
-| **Recall@5** | **100% (`1.00`)** | All ground-truth chunks retrieved within top 5 |
+| **Recall@5** | **100% (`1.00`)** | All ground-truth files retrieved within top 5 |
 | **Precision@5** | **48.3% (`0.483`)** | Average relevant chunks per top-5 result set |
-| **Citation Accuracy** | **100% (`1.00`)** | Every generated response cited exact valid file/line spans |
 | **Answer Relevance** | **4.42 / 5.0** | Scored across 12 answerable queries using `qwen2.5-coder:7b` as judge |
 | **Offline Throughput** | **~20 tok/s (3B) · ~8 tok/s (7B)** | Measured on CPU-only consumer hardware |
 
@@ -109,7 +108,7 @@ offline-rag-codebase-assistant/
 │   ├── generation/
 │   │   └── ollama_client.py      # Ollama /api/chat streaming, pre-flight checks, session digest
 │   ├── eval/
-│   │   ├── harness.py            # Recall@K, Precision@K, citation accuracy, LLM judge metrics
+│   │   ├── harness.py            # Recall@K, Precision@K, false-match rate, LLM judge metrics
 │   │   ├── eval_runner.py        # End-to-end benchmark runner against live backend
 │   │   ├── clone_repos.py        # Clones open-source benchmark repos (e.g., zustand)
 │   │   └── benchmark_data/       # Benchmark datasets & test workspace
