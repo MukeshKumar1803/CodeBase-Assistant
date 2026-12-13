@@ -24,19 +24,85 @@ import httpx
 # Allow running from backend/ directory
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from eval.harness import TestCase, RunResult, run_report
+from eval.harness import TestCase, RunResult, _parse_chunk_id, run_report
 
 BASE_URL = os.getenv("BACKEND_URL", "http://localhost:8000")
 RESULTS_DIR = os.path.join(os.path.dirname(__file__), "results")
 
 
-def load_benchmark(benchmark_path: str) -> list[TestCase]:
-    """Load benchmark questions from a JSON file."""
+def _count_file_lines(file_path: str, cache: dict[str, int]) -> int:
+    """Return the 1-indexed line count of a file, caching per path."""
+    if file_path not in cache:
+        with open(file_path, "r", encoding="utf-8", errors="replace") as f:
+            cache[file_path] = sum(1 for _ in f)
+    return cache[file_path]
+
+
+def _validate_benchmark_queries(queries: list[dict], workspace_path: str | None) -> None:
+    """Validate every ground-truth chunk ID across all queries, raising one ValueError with all errors."""
+    workspace_abs = os.path.abspath(workspace_path) if workspace_path is not None else None
+    line_count_cache: dict[str, int] = {}
+    errors: list[str] = []
+
+    for idx, q in enumerate(queries, 1):
+        question = q.get("question", "")
+        for chunk_id in q.get("correct_chunk_ids", []):
+            if not isinstance(chunk_id, str) or not chunk_id.strip():
+                errors.append(f"query #{idx} ({question!r}): {chunk_id!r} — empty or non-string ground-truth ID")
+                continue
+
+            try:
+                file_part, line_range = _parse_chunk_id(chunk_id, strict=True)
+            except ValueError as e:
+                errors.append(f"query #{idx} ({question!r}): {chunk_id!r} — {e}")
+                continue
+
+            if workspace_abs is None:
+                continue
+
+            if os.path.isabs(file_part):
+                errors.append(f"query #{idx} ({question!r}): {chunk_id!r} — file path must be workspace-relative")
+                continue
+
+            full_path = os.path.abspath(os.path.join(workspace_abs, file_part))
+            try:
+                in_workspace = os.path.commonpath([workspace_abs, full_path]) == workspace_abs
+            except ValueError:
+                in_workspace = False
+
+            if not in_workspace:
+                errors.append(f"query #{idx} ({question!r}): {chunk_id!r} — file path escapes workspace")
+                continue
+
+            if not os.path.isfile(full_path):
+                errors.append(f"query #{idx} ({question!r}): {chunk_id!r} — file does not exist in workspace: {file_part}")
+                continue
+
+            if line_range is not None:
+                line_count = _count_file_lines(full_path, line_count_cache)
+                if line_range[1] > line_count:
+                    errors.append(
+                        f"query #{idx} ({question!r}): {chunk_id!r} — end line {line_range[1]} "
+                        f"exceeds file length {line_count} in {file_part}"
+                    )
+
+    if errors:
+        raise ValueError(
+            "Invalid benchmark ground-truth IDs:\n"
+            + "\n".join(f"  - {err}" for err in errors)
+        )
+
+
+def load_benchmark(benchmark_path: str, workspace_path: str | None = None) -> list[TestCase]:
+    """Load and validate benchmark questions from a JSON file."""
     with open(benchmark_path, "r", encoding="utf-8") as f:
         data = json.load(f)
 
+    queries = data["queries"]
+    _validate_benchmark_queries(queries, workspace_path)
+
     cases = []
-    for q in data["queries"]:
+    for q in queries:
         cases.append(TestCase(
             question=q["question"],
             correct_chunk_ids=q.get("correct_chunk_ids", []),
@@ -182,7 +248,7 @@ def run_evaluation(
 ) -> dict:
     """Run a full evaluation: reindex → query all benchmark questions → compute metrics."""
     workspace = os.path.abspath(workspace_path)
-    benchmark = load_benchmark(benchmark_path)
+    benchmark = load_benchmark(benchmark_path, workspace)
     name = repo_name or Path(workspace).name
 
     print(f"\n{'=' * 60}")
