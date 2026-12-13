@@ -13,10 +13,11 @@ Design decisions documented here and in ARCHITECTURE.md §2.2:
   in-process and invalidated whenever the collection version (chunk_count)
   changes (i.e. after a reindex or file-changed event).
 
-  Similarity threshold (FR10): if the top result's RRF score is below
-  config.SIMILARITY_THRESHOLD, retrieve() returns [] so the /query route's
-  no_match path fires.  Threshold is calibrated empirically — see
-  verify_phase2.py and the Phase 2 walkthrough.
+  Similarity threshold (FR10): if config.MIN_VECTOR_COSINE is set and the top
+  dense result's cosine score (vector_results[0].score) is below that
+  threshold (or dense search returns no results), retrieve() short-circuits
+  before RRF merging and returns [] unless LSP reference chunks exist, in
+  which case only those LSP chunks are returned.
 """
 
 from __future__ import annotations
@@ -329,12 +330,23 @@ def retrieve(
         they are ground-truth references, not similarity guesses).
 
     Returns up to `top_k` chunks ranked by RRF score.
-    Returns [] if the top result's score is below SIMILARITY_THRESHOLD.
+    If config.MIN_VECTOR_COSINE is set and the top dense cosine score is below
+    that threshold, returns LSP reference chunks (if any) or [].
     """
     # Fetch more than top_k from each arm so RRF has enough candidates to merge
     fetch_k = top_k * 2
 
     vector_results = _vector_search(query, fetch_k)
+
+    # FR10: pre-RRF dense cosine threshold gate
+    if config.MIN_VECTOR_COSINE is not None:
+        if not vector_results or vector_results[0].score < config.MIN_VECTOR_COSINE:
+            if lsp_references:
+                lsp_chunks = _fetch_lsp_chunks(lsp_references)
+                if lsp_chunks:
+                    return lsp_chunks[:top_k]
+            return []
+
     bm25_results   = _bm25_search(query, fetch_k)
 
     merged = _rrf_merge(vector_results, bm25_results)
@@ -361,10 +373,5 @@ def retrieve(
 
     # Re-sort after mutations
     final = sorted(merged_dict.values(), key=lambda c: c.score, reverse=True)
-
-    # FR10: similarity threshold gate
-    if config.SIMILARITY_THRESHOLD is not None and final:
-        if final[0].score < config.SIMILARITY_THRESHOLD:
-            return []
 
     return final[:top_k]

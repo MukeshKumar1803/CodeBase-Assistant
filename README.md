@@ -46,7 +46,7 @@ flowchart LR
 - **Context-Aware Ranking (Active-File Boost + VS Code LSP)**:
   - Applies a `1.5x` RRF score multiplier to chunks from the user's currently open editor file.
   - Queries VS Code's built-in TypeScript language server (`vscode.executeReferenceProvider` / `vscode.executeDefinitionProvider` with a 2s timeout) via `LspHelper` to inject ground-truth symbol references directly into retrieval.
-  - Gates low-confidence results with `SIMILARITY_THRESHOLD` (`0.01`) to surface an explicit `no_match` response instead of hallucinating.
+  - Gates low-confidence results with `MIN_VECTOR_COSINE` (checked against the top dense cosine score before RRF merging; LSP reference chunks bypass the gate) to surface an explicit `no_match` response instead of hallucinating.
 - **Grounded Local Generation & Multi-Turn Memory**: Streams token-by-token answers via SSE using `qwen2.5-coder:3b` (default) or `qwen2.5-coder:7b` on Ollama (`/api/chat`) under a strict grounding prompt requiring `file:start-end` citations. Maintains multi-turn context with the last 2 Q&A turns verbatim plus a 1500-character rolling conversation digest.
 - **Incremental Indexing & Developer UX**: Tracks MD5 file-content hashes to skip unchanged files during `onDidSave` incremental updates, highlights full cited line ranges (`start_line` to `end_line`) on click, monitors backend/Ollama health in the status bar, and supports one-click `ollama pull` from VS Code.
 
@@ -63,7 +63,7 @@ Evaluated end-to-end using the automated harness (`backend/eval/eval_runner.py`)
 | **Answer Relevance** | **4.42 / 5.0** | Scored across 12 answerable queries using `qwen2.5-coder:7b` as judge |
 | **Offline Throughput** | **~20 tok/s (3B) · ~8 tok/s (7B)** | Measured on CPU-only consumer hardware |
 
-> **Ongoing tuning note:** In the `Song` baseline run (`backend/eval/results/Song_20260810_152419.json`), unanswerable-query abstention (`false_match_rate = 1.0` across the 3 negative cases) remains an active calibration target for `SIMILARITY_THRESHOLD` and prompt refusal behavior.
+> **Ongoing tuning note:** In the `Song` baseline run (`backend/eval/results/Song_20260810_152419.json`), unanswerable-query abstention (`false_match_rate = 1.0` across the 3 negative cases) remains an active calibration target for `MIN_VECTOR_COSINE` and prompt refusal behavior.
 
 ---
 
@@ -195,7 +195,7 @@ Open `extension/` in VS Code and press **`F5`** to launch an **Extension Develop
 | `OLLAMA_HOST` | `http://localhost:11434` | Local Ollama server URL |
 | `OLLAMA_TIMEOUT` | `120` | Request timeout (seconds) for generation calls |
 | `CHROMA_PERSIST_DIR` | `./.chroma` | Persistent directory for ChromaDB vector index |
-| `SIMILARITY_THRESHOLD` | `0.01` | Minimum RRF score required before returning `no_match` |
+| `MIN_VECTOR_COSINE` | `unset` | Minimum top-1 dense cosine similarity required before RRF merging (returns `no_match` unless LSP chunks exist) |
 | `RRF_K` | `60` | Reciprocal Rank Fusion constant |
 | `ACTIVE_FILE_BOOST` | `1.5` | Multiplier applied to RRF scores for chunks in the active editor file |
 | `PORT` | `8000` | FastAPI server port |

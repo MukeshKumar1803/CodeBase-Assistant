@@ -62,11 +62,15 @@ SUPPORTED_EXTENSIONS = {".js", ".jsx", ".ts", ".tsx"}
 
 # --- Retrieval -----------------------------------------------------------
 TOP_K = 5  # ARCHITECTURE.md §7 — starting point, tune after eval harness has real data
-# FR10 / ARCHITECTURE.md §6: similarity threshold. Calibrated from Song repo
-# score distributions (Phase 2). RRF score of 0.01 ≈ rank #40 in a single
-# search arm — filters truly irrelevant queries while keeping useful results.
-# Tune via env var if needed after Phase 5/6 multi-repo evaluation.
-SIMILARITY_THRESHOLD = float(os.getenv("SIMILARITY_THRESHOLD", "0.01")) or None
+# FR10 / ARCHITECTURE.md §6: minimum top-1 dense vector cosine similarity
+# required before running RRF fusion and returning results.
+# Disabled by default (None) until calibrated from threshold sweep results.
+_min_vector_cosine_env = os.getenv("MIN_VECTOR_COSINE", "").strip()
+MIN_VECTOR_COSINE: float | None = (
+    None
+    if _min_vector_cosine_env.lower() in ("", "none")
+    else float(_min_vector_cosine_env)
+)
 
 # Reciprocal Rank Fusion parameters (Phase 2)
 RRF_K = int(os.getenv("RRF_K", "60"))           # standard RRF constant
