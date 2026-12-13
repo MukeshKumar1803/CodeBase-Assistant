@@ -21,6 +21,7 @@ Design decisions documented here and in ARCHITECTURE.md §2.2:
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Optional
 
@@ -55,6 +56,32 @@ def _get_collection():
 
 
 # ---------------------------------------------------------------------------
+# BM25 code-aware tokenizer
+# ---------------------------------------------------------------------------
+_IDENT_RE = re.compile(r"[A-Za-z0-9_]+")
+_SUBTOKEN_RE = re.compile(r"[A-Z]+(?=[A-Z][a-z0-9]|[0-9]|$)|[A-Z]?[a-z]+|[0-9]+")
+
+
+def tokenize(text: str) -> list[str]:
+    """Extract identifiers without punctuation and split snake_case, camelCase,
+    PascalCase, and acronym boundaries while keeping the lowercased full identifier.
+    """
+    tokens: list[str] = []
+    for ident in _IDENT_RE.findall(text):
+        if not ident.strip("_"):
+            continue
+        full = ident.lower()
+        parts: list[str] = []
+        for segment in ident.split("_"):
+            if segment:
+                parts.extend(p.lower() for p in _SUBTOKEN_RE.findall(segment))
+        tokens.append(full)
+        if parts and parts != [full]:
+            tokens.extend(parts)
+    return tokens
+
+
+# ---------------------------------------------------------------------------
 # BM25 index cache
 # ---------------------------------------------------------------------------
 _bm25_cache: dict | None = None  # {"count": int, "bm25": BM25Okapi, "docs": dict}
@@ -84,7 +111,7 @@ def _get_bm25_index():
         _bm25_cache = {"count": 0, "bm25": None, "docs": all_docs}
         return None, all_docs
 
-    tokenized_corpus = [doc.split() for doc in all_docs["documents"]]
+    tokenized_corpus = [tokenize(doc) for doc in all_docs["documents"]]
     bm25 = BM25Okapi(tokenized_corpus)
 
     _bm25_cache = {"count": current_count, "bm25": bm25, "docs": all_docs}
@@ -136,7 +163,7 @@ def _bm25_search(query: str, top_k: int) -> list[RetrievedChunk]:
     if bm25 is None:
         return []
 
-    scores = bm25.get_scores(query.split())
+    scores = bm25.get_scores(tokenize(query))
     ranked_indices = sorted(range(len(scores)), key=lambda i: scores[i], reverse=True)[:top_k]
 
     chunks = []
