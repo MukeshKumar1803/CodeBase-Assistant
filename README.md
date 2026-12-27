@@ -52,18 +52,74 @@ flowchart LR
 
 ---
 
-## Evaluation Snapshot
+## Empirical Evaluation (`v1.0-paper` · Track 1)
 
-Evaluated end-to-end using the automated harness (`backend/eval/eval_runner.py`) on a real React/TypeScript music player codebase (`Song`, 36 files indexed, 126 chunks, 15 benchmark queries: 12 answerable + 3 unanswerable):
+Evaluated across three pinned JS/TS benchmarks (`song_dev`: 44 answerable / 22 unanswerable; `song_human`: 29 answerable [14 `end_user`, 15 `developer`] / 11 unanswerable; `zustand_test` on `pmndrs/zustand v5.1.1`: 20 answerable / 10 unanswerable) using `tree-sitter` AST chunking (`song_clean_pinned`: 43 files, 428 chunks; `zustand_v511/src`: 16 files, 144 chunks), `jinaai/jina-embeddings-v2-base-code`, `RRF_K=60`, `top_k=5`, line-overlap matching, and `qwen2.5-coder:3b`.
 
-| Metric | Score | Notes |
+### Phase 1 — Retrieval Arms (AST Index, `Gate = None`)
+
+| Dataset | Arm | R@1 | R@5 | MRR | P@5 |
+|---|---|---:|---:|---:|---:|
+| `song_dev` (44 ans.) | BM25 | 36.4% | 72.7% | 0.481 | 17.3% |
+| `song_dev` (44 ans.) | Dense | 45.5% | 86.4% | 0.605 | 22.7% |
+| `song_dev` (44 ans.) | **Hybrid 50/50** | **52.3%** | **86.4%** | **0.654** | **21.8%** |
+| `song_dev` (44 ans.) | Hybrid 70/30 | 52.3% | 88.6% | 0.666 | 23.6% |
+| `song_human` (29 ans.) | BM25 | 20.7% | 48.3% | 0.303 | 13.8% |
+| `song_human` (29 ans.) | Dense | 27.6% | 55.2% | 0.370 | 16.6% |
+| `song_human` (29 ans.) | **Hybrid 50/50** | **37.9%** | **69.0%** | **0.483** | **18.6%** |
+| `song_human` (29 ans.) | Hybrid 70/30 | 37.9% | 69.0% | 0.475 | 19.3% |
+| `zustand_test` (20 ans.) | BM25 | 35.0% | 75.0% | 0.508 | 20.0% |
+| `zustand_test` (20 ans.) | Dense | 45.0% | 95.0% | 0.667 | 22.0% |
+| `zustand_test` (20 ans.) | **Hybrid 50/50** | **60.0%** | **90.0%** | **0.708** | **23.0%** |
+| `zustand_test` (20 ans.) | Hybrid 70/30 | 55.0% | 95.0% | 0.706 | 23.0% |
+
+> **Chunking note:** On `song_dev`, the coarser 40-line fallback index (153 chunks vs. 428 AST chunks) achieved higher `R@5` (95.5% Hybrid 50/50, 97.7% Dense), whereas on `song_human` with `Gate = 0.47` it falsely rejected **10/29 (34.5%)** answerable queries vs. **5/29 (17.2%)** for AST at `Gate = 0.51`.
+
+### Phase 3 — Leak-Free LSP Augmentation (TS 5.9.3, `any_ident`, `Gate = 0.51`)
+
+| Dataset | LSP Hits | R@1 (Off → On) | R@5 (Off → On) | MRR (Off → On) | P@5 (Off → On) |
+|---|---:|---:|---:|---:|---:|
+| `song_dev` | 0/66 (0.0%) | 45.5% → 45.5% | 77.3% → 77.3% | 0.578 → 0.578 | 19.1% → 19.1% |
+| `song_human` | 11/40 (27.5%) | 34.5% → **41.4%** | 65.5% → **69.0%** | 0.449 → **0.521** | 17.2% → **22.8%** |
+| `zustand_test` | 16/30 (53.3%) | 60.0% → **65.0%** | 90.0% → 90.0% | 0.708 → **0.735** | 23.0% → **24.0%** |
+
+In a 3-query end-to-end LSP micro-check, LSP recovered two falsely gated developer queries (`SH-DEV-A05`, `SH-DEV-A14`) into the top 5 while the gated unanswerable query (`Z-U07`) bypassed the gate yet still produced the exact abstention phrase.
+
+### Phase 4 — Unanswerable Abstention (`MIN_VECTOR_COSINE`: `None` vs. `0.51`)
+
+| Config | Split | N | Auto-Rejected | Exact Abst. | Soft Abst. | Valid Abst. | Hallucinated |
+|---|---|---:|---:|---:|---:|---:|---:|
+| None | overall | 43 | — | 19 (44.2%) | 5 (11.6%) | 24 (55.8%) | **19 (44.2%)** |
+| **0.51** | **overall** | **43** | **24 (55.8%)** | **34 (79.1%)** | **2 (4.7%)** | **36 (83.7%)** | **7 (16.3%)** |
+| 0.51 | `song_dev` | 22 | 12 (54.5%) | 16 (72.7%) | 1 (4.5%) | 17 (77.3%) | 5 (22.7%) |
+| 0.51 | `song_human` | 11 | 6 (54.5%) | 10 (90.9%) | 0 (0.0%) | 10 (90.9%) | 1 (9.1%) |
+| 0.51 | `zustand_test` | 10 | 6 (60.0%) | 8 (80.0%) | 1 (10.0%) | 9 (90.0%) | 1 (10.0%) |
+
+False-rejection trade-off at `MIN_VECTOR_COSINE = 0.51`: **0/20 (0.0%)** on `zustand_test`, **4/44 (9.1%)** on `song_dev`, and **5/29 (17.2%)** on `song_human` (3 `end_user`, 2 `developer`).
+
+### Phase 5 — Answerable Generation Correctness (`qwen2.5-coder:3b`, Dual-Judge Graded)
+
+| Split | All 49 Queries (incl. `Gated_Out`) | Non-Gated 44/49 Queries |
 |---|---|---|
-| **Recall@5** | **100% (`1.00`)** | All ground-truth files retrieved within top 5 |
-| **Precision@5** | **48.3% (`0.483`)** | Average relevant chunks per top-5 result set |
-| **Answer Relevance** | **4.42 / 5.0** | Scored across 12 answerable queries using `qwen2.5-coder:7b` as judge |
-| **Offline Throughput** | **~20 tok/s (3B) · ~8 tok/s (7B)** | Measured on CPU-only consumer hardware |
+| `end_user` | 1 Correct (7.1%) · 2 Partial (14.3%) · 8 Wrong (57.1%) · 3 Gated (21.4%) | 1 (9.1%) · 2 (18.2%) · 8 (72.7%) |
+| `developer` | 4 Correct (26.7%) · 7 Partial (46.7%) · 2 Wrong (13.3%) · 2 Gated (13.3%) | 4 (30.8%) · 7 (53.9%) · 2 (15.4%) |
+| `zustand_test` | 3 Correct (15.0%) · 10 Partial (50.0%) · 7 Wrong (35.0%) · 0 Gated (0.0%) | 3 (15.0%) · 10 (50.0%) · 7 (35.0%) |
+| `song_human` | 5 Correct (17.2%) · 9 Partial (31.0%) · 10 Wrong (34.5%) · 5 Gated (17.2%) | 5 (20.8%) · 9 (37.5%) · 10 (41.7%) |
+| **Overall** | **8 Correct (16.3%) · 19 Partial (38.8%) · 17 Wrong (34.7%) · 5 Gated (10.2%)** | **8 (18.2%) · 19 (43.2%) · 17 (38.6%)** |
 
-> **Ongoing tuning note:** In the `Song` baseline run (`backend/eval/results/Song_20260810_152419.json`), unanswerable-query abstention (`false_match_rate = 1.0` across the 3 negative cases) remains an active calibration target for `MIN_VECTOR_COSINE` and prompt refusal behavior.
+- **Inter-Judge Reliability:** Sonnet vs. Gemini agreed **43/43 (100.0%, κ = 1.0000)** on unanswerable items and **39/44 (88.6%, κ = 0.8224)** on answerable items (all 5 disagreements were `Partial` vs. `Wrong`; final tie-break/audit labels used a third-pass Claude adjudication, not an independent human rater).
+- **Inline Citation Formatting:** `qwen2.5-coder:3b` achieved **0/49 (0.0%)** exact `file:start-end` inline prose citation compliance under the default prompt; grounded file/line citations are currently provided reliably by the retrieval layer rather than the 3B model text.
+
+### Latency & CPU Gate Savings
+
+| Environment | Metric | Result |
+|---|---|---|
+| Local CPU (Ryzen 7 5800HS, `num_gpu=0`, `num_thread=6`) | Token throughput (10 queries) | **15.17 tok/s** mean (14.89 median) |
+| Local CPU | Gated unanswerable (full LLM vs. short-circuit, n=5) | **45.53 s → 0.085 s** (**45.44 s saved/query**) |
+| Local CPU | Non-gated answerable latency (n=5) | **57.10 s** mean (64.49 s median) |
+| Colab T4 GPU (`qwen2.5-coder:3b`) | Token throughput (44 runs) | **55.61 tok/s** mean (55.31 median) |
+
+> **Reproducing Track 1:** Run `backend/eval/track1_retrieval_phases.py`, `export_phase4_5_prompts.py`, `score_phase4_5.py`, `build_judge_bundle.py`, and `reconcile_judges.py` against the pinned benchmarks committed under `backend/eval/benchmark_data/`. Raw run JSONs/CSVs are gitignored under `backend/eval/results/`.
 
 ---
 
@@ -108,10 +164,18 @@ offline-rag-codebase-assistant/
 │   ├── generation/
 │   │   └── ollama_client.py      # Ollama /api/chat streaming, pre-flight checks, session digest
 │   ├── eval/
-│   │   ├── harness.py            # Recall@K, Precision@K, false-match rate, LLM judge metrics
-│   │   ├── eval_runner.py        # End-to-end benchmark runner against live backend
-│   │   ├── clone_repos.py        # Clones open-source benchmark repos (e.g., zustand)
-│   │   └── benchmark_data/       # Benchmark datasets & test workspace
+│   │   ├── harness.py                   # Recall@K, Precision@K, false-match rate, line-overlap matching
+│   │   ├── eval_runner.py               # End-to-end benchmark runner with ground-truth validation
+│   │   ├── retrieval_eval.py            # Standalone retrieval arm evaluator
+│   │   ├── track1_retrieval_phases.py   # Track 1 Phases 1-3 (BM25/Dense/Hybrid, gate, LSP)
+│   │   ├── lsp_extractor.js             # Leak-free TypeScript 5.9.3 Language Service extractor
+│   │   ├── validate_song_human.py       # Schema, dedup & ground-truth validator for song_human.json
+│   │   ├── export_phase4_5_prompts.py   # Exports deduplicated Phase 4-5 Ollama /api/chat prompts
+│   │   ├── score_phase4_5.py            # Post-generation citation & grading CSV generator
+│   │   ├── build_judge_bundle.py        # Builds 87-item dual-judge bundle with source snippets
+│   │   ├── reconcile_judges.py          # Computes Cohen's kappa, audit CSV & final summary tables
+│   │   ├── clone_repos.py               # Clones open-source benchmark repos (e.g., zustand)
+│   │   └── benchmark_data/              # Pinned song_dev, song_human & zustand_test benchmarks
 │   ├── config.py                 # Centralized model, HNSW, RRF, and server configuration
 │   ├── main.py                   # FastAPI entrypoint & lifespan initialization
 │   └── requirements.txt
@@ -218,6 +282,9 @@ Open `extension/` in VS Code and press **`F5`** to launch an **Extension Develop
 ## Known Limitations
 
 - Currently scoped to JavaScript and TypeScript (`.js`, `.jsx`, `.ts`, `.tsx`).
+- `qwen2.5-coder:3b` achieved **0/49** exact inline `file:start-end` citations in generated prose; authoritative line citations come from the retrieval payload rather than LLM text.
+- Pre-RRF gating (`MIN_VECTOR_COSINE = 0.51`) cuts hallucination from **44.2% → 16.3%** but falsely rejects **17.2%** of conversational/typo-heavy `song_human` queries (especially `end_user` phrasing) when no LSP identifier is present.
+- Leak-free LSP augmentation only fires when queries contain explicit code identifiers (0% hit rate on pure natural-language `song_dev` queries vs. 27.5% on `song_human` and 53.3% on `zustand_test`).
 - No cross-file staleness invalidation on rename—dependent files update when saved or on full reindex.
 - Not benchmarked on massive monorepos (10,000+ files).
 - Chat-panel Q&A only in v1 (no inline ghost-text autocomplete).
