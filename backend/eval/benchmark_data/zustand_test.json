@@ -1,0 +1,260 @@
+{
+  "repo": "zustand",
+  "repo_tag": "v5.1.1",
+  "repo_commit": "599b8d288c51ce2b395bbeb27f2f6f53bef2fbc9",
+  "indexed_dir": "src",
+  "chroma_dir": ".chroma_zustand_v511",
+  "description": "Cross-repo TypeScript evaluation benchmark for pmndrs/zustand v5.1.1 (src/): 20 answerable queries covering core store, React hooks, middleware, shallow equality, and TypeScript typing + 10 plausible feature-adjacent unanswerable queries.",
+  "queries": [
+    {
+      "id": "Z-A01",
+      "category": "core_store",
+      "answerable": true,
+      "question": "How does setState in the vanilla store decide whether to shallow-merge or replace state, and when does it skip notifying listeners?",
+      "correct_chunk_ids": ["vanilla.ts:66-81"],
+      "expected_answer_summary": "setState computes nextState (calling partial if it is a function), compares it to current state with Object.is to skip no-op updates, replaces state if replace is true/nullish-primitive or otherwise shallow-merges via Object.assign({}, state, nextState), and then notifies each listener with (state, previousState)."
+    },
+    {
+      "id": "Z-A02",
+      "category": "core_store",
+      "answerable": true,
+      "question": "How does subscribe register listeners and return an unsubscribe callback in createStoreImpl?",
+      "correct_chunk_ids": ["vanilla.ts:88-92"],
+      "expected_answer_summary": "subscribe adds the listener to a Set of listeners and returns a closure calling listeners.delete(listener)."
+    },
+    {
+      "id": "Z-A03",
+      "category": "core_store",
+      "answerable": true,
+      "question": "How does getInitialState preserve the store's initial snapshot even after subsequent setState updates?",
+      "correct_chunk_ids": ["vanilla.ts:85-96"],
+      "expected_answer_summary": "createStoreImpl captures the value returned by createState(setState, getState, api) in a separate immutable initialState binding and returns it from getInitialState()."
+    },
+    {
+      "id": "Z-A04",
+      "category": "core_store",
+      "answerable": true,
+      "question": "How does createStore support both direct createStore(fn) and curried createStore<T>()(fn) calls at runtime?",
+      "correct_chunk_ids": ["vanilla.ts:99-100"],
+      "expected_answer_summary": "createStore checks whether createState was passed; if truthy it calls createStoreImpl(createState), otherwise it returns createStoreImpl itself for the second invocation."
+    },
+    {
+      "id": "Z-A05",
+      "category": "react_hooks",
+      "answerable": true,
+      "question": "How does useStore subscribe to a Zustand store and handle concurrent React renders and SSR snapshots?",
+      "correct_chunk_ids": ["react.ts:26-37"],
+      "expected_answer_summary": "useStore calls React.useSyncExternalStore with api.subscribe, a memoized React.useCallback calling selector(api.getState()), and () => selector(api.getInitialState()) for the server snapshot, then passes the slice to React.useDebugValue."
+    },
+    {
+      "id": "Z-A06",
+      "category": "react_hooks",
+      "answerable": true,
+      "question": "How does create attach store API methods such as getState and setState onto the returned React hook?",
+      "correct_chunk_ids": ["react.ts:53-61"],
+      "expected_answer_summary": "createImpl creates the vanilla store api, wraps useStore(api, selector) in useBoundStore, and copies api's properties onto useBoundStore with Object.assign(useBoundStore, api)."
+    },
+    {
+      "id": "Z-A07",
+      "category": "react_hooks",
+      "answerable": true,
+      "question": "How does useStoreWithEqualityFn support custom equality functions when selecting state slices?",
+      "correct_chunk_ids": ["traditional.ts:31-45"],
+      "expected_answer_summary": "useStoreWithEqualityFn delegates to useSyncExternalStoreWithSelector from use-sync-external-store/shim/with-selector, passing api.subscribe, api.getState, api.getInitialState, selector, and equalityFn."
+    },
+    {
+      "id": "Z-A08",
+      "category": "react_hooks",
+      "answerable": true,
+      "question": "How does createWithEqualityFn apply a default equality function while allowing callers to override it per hook call?",
+      "correct_chunk_ids": ["traditional.ts:66-80"],
+      "expected_answer_summary": "useBoundStoreWithEqualityFn accepts (selector, equalityFn = defaultEqualityFn), defaulting to the store-level equalityFn unless a per-call override is supplied."
+    },
+    {
+      "id": "Z-A09",
+      "category": "middleware",
+      "answerable": true,
+      "question": "How does createJSONStorage handle both sync and async storage adapters and avoid crashing when storage is unavailable during SSR?",
+      "correct_chunk_ids": ["middleware/persist.ts:31-61"],
+      "expected_answer_summary": "createJSONStorage wraps getStorage() in a try/catch returning undefined if unavailable, checks isPromiseLike(str) in getItem to either call str.then(parse) or parse(str) synchronously, and serializes values with JSON.stringify."
+    },
+    {
+      "id": "Z-A10",
+      "category": "middleware",
+      "answerable": true,
+      "question": "How does the persist middleware prevent race conditions when multiple rehydrate() calls run concurrently?",
+      "correct_chunk_ids": ["middleware/persist.ts:249-290"],
+      "expected_answer_summary": "hydrate increments a closure hydrationVersion counter on each call and checks currentVersion !== hydrationVersion inside subsequent .then() stages, aborting stale in-flight hydrations."
+    },
+    {
+      "id": "Z-A11",
+      "category": "middleware",
+      "answerable": true,
+      "question": "How does persist handle stored state whose version differs from the configured store version?",
+      "correct_chunk_ids": ["middleware/persist.ts:261-284"],
+      "expected_answer_summary": "If deserializedStorageValue.version is a number different from options.version, persist invokes options.migrate(state, version) (handling both sync and promise-like results) or logs a console.error if no migrate function was provided."
+    },
+    {
+      "id": "Z-A12",
+      "category": "middleware",
+      "answerable": true,
+      "question": "How does the devtools middleware infer an action name when setState is called without an explicit action label?",
+      "correct_chunk_ids": ["middleware/devtools.ts:219-235"],
+      "expected_answer_summary": "findCallerName splits the Error stack trace, locates the api.setState line, and parses the next frame with V8 (at <name> () or Gecko/JSC (<name>@) regexes (falling back to 'anonymous' in api.setState)."
+    },
+    {
+      "id": "Z-A13",
+      "category": "middleware",
+      "answerable": true,
+      "question": "How does devtools process RESET, COMMIT, and ROLLBACK dispatch messages from Redux DevTools without recording them as new actions?",
+      "correct_chunk_ids": ["middleware/devtools.ts:494-520"],
+      "expected_answer_summary": "RESET restores initialState via setStateFromDevtools (which temporarily sets isRecording = false) and re-initializes the connection; COMMIT re-initializes connection state; ROLLBACK parses message.state, calls setStateFromDevtools, and calls connection.init."
+    },
+    {
+      "id": "Z-A14",
+      "category": "middleware",
+      "answerable": true,
+      "question": "How does the immer middleware allow function updaters to mutate a draft state instead of returning immutable copies?",
+      "correct_chunk_ids": ["middleware/immer.ts:73-85"],
+      "expected_answer_summary": "immerImpl wraps store.setState and passes function updaters through immer's produce(updater) before forwarding the result to the underlying set()."
+    },
+    {
+      "id": "Z-A15",
+      "category": "middleware",
+      "answerable": true,
+      "question": "How does the redux middleware expose a dispatch method and integrate dispatched actions with Redux DevTools?",
+      "correct_chunk_ids": ["middleware/redux.ts:39-49"],
+      "expected_answer_summary": "reduxImpl attaches api.dispatch which calls set((state) => reducer(state, action), false, action) and returns action, sets api.dispatchFromDevtools = true, and returns dispatch merged with initial state."
+    },
+    {
+      "id": "Z-A16",
+      "category": "middleware",
+      "answerable": true,
+      "question": "How does subscribeWithSelector filter listener notifications by a selected slice and support firing immediately?",
+      "correct_chunk_ids": ["middleware/subscribeWithSelector.ts:46-71"],
+      "expected_answer_summary": "When optListener is provided, subscribeWithSelector caches currentSlice, uses options.equalityFn (defaulting to Object.is) to invoke optListener only when the selected slice changes, and calls optListener immediately if options.fireImmediately is true."
+    },
+    {
+      "id": "Z-A17",
+      "category": "shallow_equality",
+      "answerable": true,
+      "question": "How does the shallow utility compare plain objects, Maps, Sets, and ordered iterables for one-level equality?",
+      "correct_chunk_ids": ["vanilla/shallow.ts:48-74"],
+      "expected_answer_summary": "shallow short-circuits on Object.is, rejects mismatched types/nulls/prototypes, uses compareEntries for iterables with entries (like Maps/Objects) and compareIterables for ordered iterables (like Arrays/Sets), comparing values with Object.is without deep recursion."
+    },
+    {
+      "id": "Z-A18",
+      "category": "shallow_equality",
+      "answerable": true,
+      "question": "How does useShallow avoid unnecessary React re-renders when a selector returns a new object with shallowly equal fields?",
+      "correct_chunk_ids": ["react/shallow.ts:4-12"],
+      "expected_answer_summary": "useShallow stores the previous selected value in React.useRef and returns prev.current whenever shallow(prev.current, next) is true, only updating prev.current when the shallow check fails."
+    },
+    {
+      "id": "Z-A19",
+      "category": "typescript_typing",
+      "answerable": true,
+      "question": "How do the Mutate utility type and StoreMutators interface let Zustand middleware transform a store's TypeScript signature?",
+      "correct_chunk_ids": ["vanilla.ts:20-41"],
+      "expected_answer_summary": "Mutate<S, Ms> recursively folds over the tuple of [mutatorId, arg] pairs, looking up each transformed store type in the augmentable StoreMutators<S, Ma>[Mi & StoreMutatorIdentifier] interface."
+    },
+    {
+      "id": "Z-A20",
+      "category": "typescript_typing",
+      "answerable": true,
+      "question": "How does the combine middleware type the merged store so keys from the creator function override overlapping keys from initialState?",
+      "correct_chunk_ids": ["middleware/combine.ts:3-15"],
+      "expected_answer_summary": "combine defines type Write<T, U> = Omit<T, keyof U> & U and returns StateCreator<Write<T, U>, Mps, Mcs>, merging initialState and create(...args) with Object.assign at runtime."
+    },
+    {
+      "id": "Z-U01",
+      "category": "unanswerable",
+      "answerable": false,
+      "question": "How does Zustand's persist middleware encrypt state in IndexedDB using AES-GCM Web Crypto?",
+      "correct_chunk_ids": [],
+      "expected_answer_summary": "",
+      "evidence": "Full-repo regex /indexeddb|crypto\\.subtle|aes-gcm|encrypt|decrypt/i returned 0 hits in pmndrs/zustand v5.1.1."
+    },
+    {
+      "id": "Z-U02",
+      "category": "unanswerable",
+      "answerable": false,
+      "question": "How does Zustand's built-in undo/redo middleware manage pastStates and futureStates history stacks?",
+      "correct_chunk_ids": [],
+      "expected_answer_summary": "",
+      "evidence": "Full-repo regex /\\bundo\\b|\\bredo\\b|pastStates|futureStates|temporal|zundo/i returned 0 hits in pmndrs/zustand v5.1.1."
+    },
+    {
+      "id": "Z-U03",
+      "category": "unanswerable",
+      "answerable": false,
+      "question": "How does Zustand handle GraphQL query caching and normalized subscriptions?",
+      "correct_chunk_ids": [],
+      "expected_answer_summary": "",
+      "evidence": "Full-repo regex /graphql|apollo|\\bRelay\\b|\\burql\\b/i returned 0 hits in pmndrs/zustand v5.1.1 (non-word substring 'relays' appears once in tests/devtools.test.tsx:3375 comment about Redux DevTools)."
+    },
+    {
+      "id": "Z-U04",
+      "category": "unanswerable",
+      "answerable": false,
+      "question": "How does Zustand synchronize store state across browser tabs using WebRTC data channels?",
+      "correct_chunk_ids": [],
+      "expected_answer_summary": "",
+      "evidence": "Full-repo regex /webrtc|rtcpeerconnection|datachannel|signaling/i returned 0 hits in pmndrs/zustand v5.1.1."
+    },
+    {
+      "id": "Z-U05",
+      "category": "unanswerable",
+      "answerable": false,
+      "question": "How does Zustand's built-in WebSocket middleware stream real-time state updates from a server?",
+      "correct_chunk_ids": [],
+      "expected_answer_summary": "",
+      "evidence": "Full-repo regex /websocket|socket\\.io|new\\s+ws\\b/i returned 0 hits in pmndrs/zustand v5.1.1."
+    },
+    {
+      "id": "Z-U06",
+      "category": "unanswerable",
+      "answerable": false,
+      "question": "How does Zustand sync state across browser tabs using BroadcastChannel or window storage events?",
+      "correct_chunk_ids": [],
+      "expected_answer_summary": "",
+      "evidence": "Full-repo regex /broadcastchannel|storageevent|addEventListener\\(['\"]storage/i returned 0 hits in pmndrs/zustand v5.1.1."
+    },
+    {
+      "id": "Z-U07",
+      "category": "unanswerable",
+      "answerable": false,
+      "question": "How does Zustand debounce or throttle rapid setState calls via requestAnimationFrame?",
+      "correct_chunk_ids": [],
+      "expected_answer_summary": "",
+      "evidence": "Full-repo regex /debounce|throttle|requestanimationframe/i returned 0 hits in pmndrs/zustand v5.1.1."
+    },
+    {
+      "id": "Z-U08",
+      "category": "unanswerable",
+      "answerable": false,
+      "question": "How does Zustand validate store updates at runtime against a Zod or Valibot schema before committing state?",
+      "correct_chunk_ids": [],
+      "expected_answer_summary": "",
+      "evidence": "Full-repo regex /\\bzod\\b|\\byup\\b|\\bvalibot\\b|\\bjoi\\b|\\bajv\\b/i returned 0 hits in src/, tests/, docs/, and examples/ (12 hits exclusively in pnpm-lock.yaml transitive tooling deps)."
+    },
+    {
+      "id": "Z-U09",
+      "category": "unanswerable",
+      "answerable": false,
+      "question": "How does Zustand merge concurrent collaborative edits using CRDTs like Yjs or Automerge?",
+      "correct_chunk_ids": [],
+      "expected_answer_summary": "",
+      "evidence": "Full-repo regex /\\bcrdt\\b|\\byjs\\b|\\bautomerge\\b|operational\\s+transform|conflict-free/i returned 0 hits in pmndrs/zustand v5.1.1."
+    },
+    {
+      "id": "Z-U10",
+      "category": "unanswerable",
+      "answerable": false,
+      "question": "How does Zustand expire persisted state entries using TTL timers or LRU cache eviction?",
+      "correct_chunk_ids": [],
+      "expected_answer_summary": "",
+      "evidence": "Full-repo regex /\\blru\\b|\\bttl\\b|expir(?:e|y|ation)\\s+time|cache\\s+evict/i returned 0 hits in src/, tests/, docs/, and examples/ (6 hits in pnpm-lock.yaml lru-cache transitive dep, 1 binary byte match in examples/demo/public/logo512.png)."
+    }
+  ]
+}

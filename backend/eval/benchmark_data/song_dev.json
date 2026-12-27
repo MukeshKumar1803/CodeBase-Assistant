@@ -1,0 +1,340 @@
+{
+  "repo": "Song",
+  "repo_commits": {
+    "frontend": "1ee2943a3333229fe463a100502b959210a87f39",
+    "backend": "9904a5446ff4fb7b43332928712a68e9a0cc1ee6"
+  },
+  "description": "Development benchmark for Song full-stack PWA (pinned commits): 44 answerable + 22 plausible unanswerable queries across backend, components, pages, hooks, utils, and stores.",
+  "queries": [
+    {
+      "question": "How does the Express server enforce HTTPS for incoming production requests?",
+      "correct_chunk_ids": ["backend/src/index.js:17-26"],
+      "expected_answer_summary": "A middleware in backend/src/index.js checks if NODE_ENV is 'production' and the x-forwarded-proto header is not 'https', and responds with a 301 redirect to the https:// URL."
+    },
+    {
+      "question": "What Content Security Policy and clickjacking headers does the backend configure?",
+      "correct_chunk_ids": ["backend/src/index.js:28-54"],
+      "expected_answer_summary": "Helmet middleware sets a 2-year HSTS policy with preload, X-Frame-Options deny via frameguard, noSniff, strict-origin-when-cross-origin referrer policy, disables legacy xssFilter, and configures CSP with defaultSrc/baseUri/formAction set to 'self' and frameAncestors set to 'none'."
+    },
+    {
+      "question": "How are public authentication operations separated from row-level-security-bypassing database operations in the Supabase configuration?",
+      "correct_chunk_ids": ["backend/src/config/supabase.js:5-29"],
+      "expected_answer_summary": "supabase.js exports two clients: supabase (initialized with SUPABASE_ANON_KEY for public auth operations) and supabaseAdmin (initialized with SUPABASE_SERVICE_KEY for server-side database operations that bypass RLS)."
+    },
+    {
+      "question": "How does the backend validate bearer tokens on protected routes and attach user identity to the request?",
+      "correct_chunk_ids": ["backend/src/middleware/auth.js:3-20"],
+      "expected_answer_summary": "requireAuth checks that the Authorization header starts with 'Bearer ', extracts the token, calls supabase.auth.getUser(token), returns 401 if missing or invalid, and sets req.user and req.token before calling next()."
+    },
+    {
+      "question": "What request quotas and time windows apply to login and signup attempts versus token refresh calls?",
+      "correct_chunk_ids": ["backend/src/middleware/rateLimiter.js:12-28"],
+      "expected_answer_summary": "authLimiter restricts login and signup routes to 10 requests per 15-minute window, whereas refreshLimiter allows 30 requests per 15-minute window for token refreshes."
+    },
+    {
+      "question": "What password length and username character constraints are enforced during account registration?",
+      "correct_chunk_ids": ["backend/src/middleware/validate.js:3-12"],
+      "expected_answer_summary": "The signup Zod schema requires a valid email, a password of at least 8 characters, and a username between 3 and 20 characters matching /^[a-zA-Z0-9_]+$/ (letters, numbers, and underscores only)."
+    },
+    {
+      "question": "Which authentication endpoints require an active bearer token versus only rate limiting or payload validation?",
+      "correct_chunk_ids": ["backend/src/routes/auth.js:9-13"],
+      "expected_answer_summary": "POST /signup and POST /login use authLimiter and schema validation, POST /refresh uses refreshLimiter, while POST /logout and GET /me require a valid bearer token via requireAuth."
+    },
+    {
+      "question": "How are liked songs, playlists, and listening history routes protected and structured on the backend?",
+      "correct_chunk_ids": ["backend/src/routes/library.js:12-30"],
+      "expected_answer_summary": "router.use(requireAuth) protects every library route. It exposes GET/POST/DELETE /liked (and GET /liked/:songId), GET/POST/DELETE /playlists and /playlists/:id/songs, plus POST/GET /history."
+    },
+    {
+      "question": "How does user registration prevent duplicate usernames and ensure a corresponding profile record is created?",
+      "correct_chunk_ids": ["backend/src/controllers/authController.js:4-49"],
+      "expected_answer_summary": "signup queries the profiles table via supabaseAdmin for an existing username (returning 409 if found), creates the user with supabase.auth.signUp storing username in user metadata, and upserts a row into profiles."
+    },
+    {
+      "question": "What tokens and profile fields are returned after a successful email-and-password sign-in?",
+      "correct_chunk_ids": ["backend/src/controllers/authController.js:57-91"],
+      "expected_answer_summary": "After supabase.auth.signInWithPassword succeeds, login fetches the matching row from profiles and returns access_token, refresh_token, and a user object containing id, email, username, and avatar_url."
+    },
+    {
+      "question": "How does liking a track handle duplicate requests for the same song by the same user?",
+      "correct_chunk_ids": ["backend/src/controllers/libraryController.js:23-42"],
+      "expected_answer_summary": "likeSong performs a Supabase upsert into liked_songs with onConflict set to 'user_id,saavn_id', making repeated likes for the same track idempotent."
+    },
+    {
+      "question": "What per-user cap is enforced when creating a new playlist on the server?",
+      "correct_chunk_ids": ["backend/src/controllers/libraryController.js:99-125"],
+      "expected_answer_summary": "createPlaylist counts existing rows in playlists for req.user.id and returns HTTP 400 with 'Maximum 50 playlists allowed' if the count is 50 or more."
+    },
+    {
+      "question": "How does the backend cap stored listening history items per user when new plays are recorded?",
+      "correct_chunk_ids": ["backend/src/controllers/libraryController.js:214-242"],
+      "expected_answer_summary": "After inserting into listening_history, addToHistory queries all history IDs ordered newest-first and deletes any rows beyond the first 100 entries."
+    },
+    {
+      "question": "How does the backend validate a Spotify playlist URL and handle private or empty playlists during import?",
+      "correct_chunk_ids": ["backend/src/controllers/saavnController.js:62-91"],
+      "expected_answer_summary": "importSpotifyPlaylist checks that the URL contains 'spotify.com/playlist/', verifies getData returns type 'playlist', ensures getTracks returns a non-empty array (otherwise returning 400), and maps each track to title and comma-joined artist names."
+    },
+    {
+      "question": "How does the app handle service worker registration differently between development and production builds?",
+      "correct_chunk_ids": ["frontend/src/main.jsx:5-18"],
+      "expected_answer_summary": "In development (import.meta.env.DEV), main.jsx unregisters all existing service workers to prevent stale chunks from breaking React Fast Refresh; in production, it registers /sw.js on the window load event."
+    },
+    {
+      "question": "How does the application prevent copying text outside editable form fields?",
+      "correct_chunk_ids": ["frontend/src/App.jsx:38-60"],
+      "expected_answer_summary": "A document copy event listener checks whether the target, both selection endpoints, or document.activeElement are inside an input, textarea, or contenteditable element, and calls preventDefault() otherwise."
+    },
+    {
+      "question": "Which routes are accessible without signing in, and how are unmatched URLs handled for authenticated versus unauthenticated visitors?",
+      "correct_chunk_ids": ["frontend/src/App.jsx:65-83"],
+      "expected_answer_summary": "/login and /privacy are public routes. Authenticated users get AppLayout wrapping /, /search, /library, /liked, /settings, and an embedded 404 route; unauthenticated visitors see AuthPage on protected paths and a standalone 404 page on unmatched routes."
+    },
+    {
+      "question": "What happens during startup user verification if the backend times out or is unreachable versus returning a 401?",
+      "correct_chunk_ids": ["frontend/src/store/authStore.js:54-88"],
+      "expected_answer_summary": "fetchMe races GET /api/auth/me against a 15-second timeout. On a 401 response it clears user and token; on a network error or timeout it falls back to decoding the cached JWT from localStorage and still loads the library."
+    },
+    {
+      "question": "What local state and storage keys are cleared when a user signs out?",
+      "correct_chunk_ids": ["frontend/src/store/authStore.js:45-52"],
+      "expected_answer_summary": "logout calls POST /api/auth/logout, removes access_token and refresh_token from localStorage, calls clearLibrary() on useLibraryStore, resets user and token to null, and redirects to /login."
+    },
+    {
+      "question": "How does liking or unliking a track update the UI immediately and recover if the server request fails?",
+      "correct_chunk_ids": ["frontend/src/store/libraryStore.js:63-110"],
+      "expected_answer_summary": "likeSong and unlikeSong optimistically update likedSongs and localStorage before calling the API, then revert to the previous list, re-save localStorage, and display an error toast if the request throws."
+    },
+    {
+      "question": "How are liked songs and playlists cached locally and hydrated from the backend after login?",
+      "correct_chunk_ids": ["frontend/src/store/libraryStore.js:6-55"],
+      "expected_answer_summary": "Initial state loads local_liked and local_playlists from localStorage. loadLibrary skips duplicate fetches if loaded is already true, fetches liked songs and playlists in parallel, normalizes liked tracks, sets loaded to true, and persists to localStorage."
+    },
+    {
+      "question": "How does the notification store limit the maximum number of visible alerts and handle duplicate messages?",
+      "correct_chunk_ids": ["frontend/src/store/toastStore.js:19-45"],
+      "expected_answer_summary": "addToast checks if a toast with the same type and text is already active and resets its auto-dismiss timer instead of adding a duplicate; otherwise it trims older toasts and clears their timers to cap the list at MAX_TOASTS (4)."
+    },
+    {
+      "question": "When and how does the player pre-fetch the next track's stream URL so transitions at the end of a song need no network delay?",
+      "correct_chunk_ids": ["frontend/src/store/playerStore.js:137-156"],
+      "expected_answer_summary": "Inside the audio element's timeupdate listener, when 15 seconds or less remain on the current track and queue is non-empty, it resolves the first queued track's URL ahead of time and caches it with its song ID."
+    },
+    {
+      "question": "When skipping to the previous track, when does the player restart the current song instead of loading the prior track?",
+      "correct_chunk_ids": ["frontend/src/store/playerStore.js:578-582"],
+      "expected_answer_summary": "prevSong checks if playback progress exceeds 3 seconds; if so, it resets audio currentTime and progress to 0 instead of popping the previous song from history."
+    },
+    {
+      "question": "How does the player resolve missing audio URLs for multiple queued library tracks without hitting API rate limits?",
+      "correct_chunk_ids": ["frontend/src/store/playerStore.js:68-106"],
+      "expected_answer_summary": "preResolveQueueUrls filters queued tracks lacking downloadUrl, resolves the first 5 in parallel, then resolves the rest in sequential batches of 3, aborting early if a new track starts playing."
+    },
+    {
+      "question": "Why does a failed token refresh only log the user out on 4xx responses rather than network errors or 5xx responses?",
+      "correct_chunk_ids": ["frontend/src/utils/api.js:100-110"],
+      "expected_answer_summary": "In the response interceptor catch block, clearAuthAndRedirect() is only called when refreshErr.response exists and status < 500, preventing transient offline network errors or 5xx outages from signing the user out."
+    },
+    {
+      "question": "How does the frontend extract user-facing error messages from API responses versus offline network failures?",
+      "correct_chunk_ids": ["frontend/src/utils/api.js:124-129"],
+      "expected_answer_summary": "getApiErrorMessage inspects err.response.data.error or .message, returns 'Network error — check your connection' when err.response is missing, and otherwise returns the caller's fallback string."
+    },
+    {
+      "question": "How does the background audio session helper keep the browser audio context alive without hijacking OS media notification controls?",
+      "correct_chunk_ids": ["frontend/src/utils/audioSession.js:1-18"],
+      "expected_answer_summary": "audioSession.js creates a looping silent buffer inside a Web Audio API AudioContext rather than adding a second <audio> element, because a second audio element would steal MediaSession focus from the music player."
+    },
+    {
+      "question": "How is the screen wake lock acquired and released so mobile browsers do not suspend playback?",
+      "correct_chunk_ids": ["frontend/src/utils/audioSession.js:48-67"],
+      "expected_answer_summary": "requestWakeLock checks for navigator.wakeLock support and requests a 'screen' wake lock if none is active (clearing it on release event), while releaseWakeLock explicitly calls wakeLock.release() when paused."
+    },
+    {
+      "question": "How are JWT access tokens decoded on the client and validated for malformed payloads?",
+      "correct_chunk_ids": ["frontend/src/utils/jwt.js:5-25"],
+      "expected_answer_summary": "decodeToken splits the JWT payload segment, converts base64url characters to padded base64, decodes UTF-8 bytes via TextDecoder, parses JSON, and returns null if the token is malformed or lacks a non-empty string sub claim."
+    },
+    {
+      "question": "How are raw music catalog song objects normalized into the frontend's internal track format?",
+      "correct_chunk_ids": ["frontend/src/utils/saavn.js:2-22"],
+      "expected_answer_summary": "saavnToSong picks the 500x500 image (and 150x150/50x50 for thumbnailSmall), joins primary artist names with commas (defaulting to 'Unknown Artist'), parses integer duration, and preserves downloadUrl."
+    },
+    {
+      "question": "Which CSS custom properties are updated on the document root when switching between dark and light themes?",
+      "correct_chunk_ids": ["frontend/src/utils/theme.js:9-31"],
+      "expected_answer_summary": "applyTheme sets --bg-void, --bg-surface, --bg-glass, --border-thin, --text-primary, --text-secondary, and --text-muted on document.documentElement.style based on whether dark or light mode is active."
+    },
+    {
+      "question": "How are responsive mobile, compact, and wide layout breakpoints computed and updated on resize or orientation changes?",
+      "correct_chunk_ids": ["frontend/src/hooks/useViewport.js:8-33"],
+      "expected_answer_summary": "useViewport tracks window.innerWidth via resize listeners and a 150ms-debounced orientationchange listener, returning isCompact (<480px), isMobile (<=768px), and isWide (>=1024px)."
+    },
+    {
+      "question": "How are inline error, success, and info banners rendered with appropriate ARIA roles and optional dismiss buttons?",
+      "correct_chunk_ids": ["frontend/src/components/AlertBanner.jsx:19-62"],
+      "expected_answer_summary": "AlertBanner returns null when message is empty, applies role='alert' for error type or role='status' otherwise, styles from VARIANTS, and renders a dismiss button when an onDismiss callback is provided."
+    },
+    {
+      "question": "How does the main application shell adjust navigation placement and scroll padding between desktop and mobile viewports?",
+      "correct_chunk_ids": ["frontend/src/components/AppLayout.jsx:27-59"],
+      "expected_answer_summary": "AppLayout renders Sidebar before <main> on desktop (!isMobile) and after Player at the bottom on mobile, and sets main's paddingBottom to clear the taller mobile mini-player plus bottom navigation bar."
+    },
+    {
+      "question": "How does clicking the heart button on a track row toggle favorite status without triggering playback of that track?",
+      "correct_chunk_ids": ["frontend/src/components/LikeButton.jsx:3-23"],
+      "expected_answer_summary": "The button click handler calls e.stopPropagation() so the click event does not bubble up to the parent track card's playback handler before calling likeSong or unlikeSong."
+    },
+    {
+      "question": "How does the mini player animate track titles or artist names that overflow their container width?",
+      "correct_chunk_ids": ["frontend/src/components/Player.jsx:17-47"],
+      "expected_answer_summary": "ScrollingText compares textRef.offsetWidth against containerRef.offsetWidth after a 150ms delay; if overflowing, it computes a CSS --marquee-shift custom property, sets animation duration proportional to width, and renders a duplicated copy of the text."
+    },
+    {
+      "question": "How does the full-screen player display the upcoming track queue differently on wide desktop screens versus portrait or mobile screens?",
+      "correct_chunk_ids": ["frontend/src/components/Player.jsx:207-252"],
+      "expected_answer_summary": "On wide screens (isWide), the queue renders inline in a glass panel beside the controls; on narrower screens, a 'View Queue' button opens a bottom sheet modal showing the queue."
+    },
+    {
+      "question": "How is navigation rendered as a fixed bottom bar on mobile viewports?",
+      "correct_chunk_ids": ["frontend/src/components/Sidebar.jsx:17-60"],
+      "expected_answer_summary": "When isMobile is true, Sidebar renders a fixed-bottom nav#bottom-nav with safe-area-inset-bottom padding and evenly spaced NavLink tabs showing icons and uppercase labels."
+    },
+    {
+      "question": "How does the track options modal calculate its bottom offset so it does not overlap the floating mini player?",
+      "correct_chunk_ids": ["frontend/src/components/SongCard.jsx:41-67"],
+      "expected_answer_summary": "getBottomOffset queries [data-mini-player='true'] via getBoundingClientRect() and positions the portal bottom sheet 8px above the mini player's top edge (falling back to 90px on mobile or 24px on desktop)."
+    },
+    {
+      "question": "How are toast notifications rendered at the top of the viewport with different ARIA live politeness levels for errors versus info messages?",
+      "correct_chunk_ids": ["frontend/src/components/ToastContainer.jsx:20-62"],
+      "expected_answer_summary": "ToastContainer renders into document.body using createPortal, positioning toasts at the top right (or full-width top on mobile), setting role='alert' and aria-live='assertive' for error toasts and role='status' / aria-live='polite' otherwise."
+    },
+    {
+      "question": "What happens in the UI after a user submits the sign-up form successfully versus the login form?",
+      "correct_chunk_ids": ["frontend/src/pages/AuthPage.jsx:22-45"],
+      "expected_answer_summary": "On login success it shows a 'Signed in' toast and navigates to '/'; on signup success it shows an email confirmation banner and toast and switches the tab mode back to 'login'."
+    },
+    {
+      "question": "Which track sections are displayed on the home screen, and what is shown when a user has no playback history, queue, or liked songs?",
+      "correct_chunk_ids": ["frontend/src/pages/HomePage.jsx:63-112"],
+      "expected_answer_summary": "HomePage displays up to 6 items each from history (Recent Explorations), queue (Up Next), and likedSongs (Collected Works) in a 2-column grid on wide screens, or an EmptyState prompting to explore search when all are empty."
+    },
+    {
+      "question": "How does typing in the search box debounce live queries without saving incomplete text to recent searches?",
+      "correct_chunk_ids": ["frontend/src/pages/SearchPage.jsx:220-252"],
+      "expected_answer_summary": "The input onChange handler cancels any pending timeout and schedules a search after 500ms with saveHistory=false, whereas submitting the form runs the search immediately with saveHistory=true."
+    },
+    {
+      "question": "How are offline audio downloads encrypted and stored in IndexedDB?",
+      "correct_chunk_ids": [],
+      "expected_answer_summary": ""
+    },
+    {
+      "question": "How does the audio player apply multi-band equalizer presets or bass boost filters?",
+      "correct_chunk_ids": [],
+      "expected_answer_summary": ""
+    },
+    {
+      "question": "Where are time-synced lyrics fetched and highlighted during track playback?",
+      "correct_chunk_ids": [],
+      "expected_answer_summary": ""
+    },
+    {
+      "question": "How is the sleep timer implemented to pause playback automatically after a chosen duration?",
+      "correct_chunk_ids": [],
+      "expected_answer_summary": ""
+    },
+    {
+      "question": "Where can users adjust audio playback speed or pitch in the player controls?",
+      "correct_chunk_ids": [],
+      "expected_answer_summary": ""
+    },
+    {
+      "question": "How does crossfade transition audio smoothly between the end of one track and the start of the next?",
+      "correct_chunk_ids": [],
+      "expected_answer_summary": ""
+    },
+    {
+      "question": "How does the forgot-password flow send and verify password reset tokens?",
+      "correct_chunk_ids": [],
+      "expected_answer_summary": ""
+    },
+    {
+      "question": "How is Google or Apple OAuth social sign-in configured on the backend and login screen?",
+      "correct_chunk_ids": [],
+      "expected_answer_summary": ""
+    },
+    {
+      "question": "Where is the endpoint and UI confirmation flow for permanently deleting a user's account?",
+      "correct_chunk_ids": [],
+      "expected_answer_summary": ""
+    },
+    {
+      "question": "How does two-factor authentication verify TOTP codes during user login?",
+      "correct_chunk_ids": [],
+      "expected_answer_summary": ""
+    },
+    {
+      "question": "How are collaborative playlists shared via invite links with edit permissions for other users?",
+      "correct_chunk_ids": [],
+      "expected_answer_summary": ""
+    },
+    {
+      "question": "Where are playlist names and descriptions edited or renamed after creation?",
+      "correct_chunk_ids": [],
+      "expected_answer_summary": ""
+    },
+    {
+      "question": "How does the app import playlists from Apple Music or YouTube Music URLs?",
+      "correct_chunk_ids": [],
+      "expected_answer_summary": ""
+    },
+    {
+      "question": "Where can users select a preferred streaming audio bitrate such as 96kbps or 160kbps in settings?",
+      "correct_chunk_ids": [],
+      "expected_answer_summary": ""
+    },
+    {
+      "question": "How are local MP3 or FLAC audio files uploaded from a user's device and parsed for ID3 tags?",
+      "correct_chunk_ids": [],
+      "expected_answer_summary": ""
+    },
+    {
+      "question": "How does the service worker handle Web Push notifications for new releases?",
+      "correct_chunk_ids": [],
+      "expected_answer_summary": ""
+    },
+    {
+      "question": "How does the player cast audio or sync playback state to Chromecast or external speaker devices?",
+      "correct_chunk_ids": [],
+      "expected_answer_summary": ""
+    },
+    {
+      "question": "How are real-time audio waveform or frequency spectrum bars computed from the audio stream?",
+      "correct_chunk_ids": [],
+      "expected_answer_summary": ""
+    },
+    {
+      "question": "Where are global keyboard shortcuts such as Space to pause and arrow keys to seek registered?",
+      "correct_chunk_ids": [],
+      "expected_answer_summary": ""
+    },
+    {
+      "question": "How does the backend persist reordered track positions when a user rearranges songs inside a saved playlist?",
+      "correct_chunk_ids": [],
+      "expected_answer_summary": ""
+    },
+    {
+      "question": "How are offline like or playlist changes queued locally and replayed once the user reconnects?",
+      "correct_chunk_ids": [],
+      "expected_answer_summary": ""
+    },
+    {
+      "question": "How does the backend transcode audio streams into different bitrates using ffmpeg?",
+      "correct_chunk_ids": [],
+      "expected_answer_summary": ""
+    }
+  ]
+}

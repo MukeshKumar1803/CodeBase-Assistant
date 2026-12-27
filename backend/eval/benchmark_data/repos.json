@@ -8,7 +8,7 @@
     },
     {
       "name": "Song",
-      "local_path": "C:\\Users\\mk107\\Documents\\Song",
+      "local_path": "<LOCAL_PATH_TO_SONG>",
       "description": "Full-stack music streaming app (Vite + React frontend, Express + Supabase backend).",
       "src_dir": "."
     }

@@ -1,0 +1,446 @@
+{
+  "repo": "Song",
+  "repo_commits": {
+    "frontend": "1ee2943a3333229fe463a100502b959210a87f39",
+    "backend": "9904a5446ff4fb7b43332928712a68e9a0cc1ee6"
+  },
+  "description": "Human-written held-out benchmark for Song (14 end_user answerable, 15 developer answerable, 6 end_user unanswerable, 5 developer unanswerable). Questions kept verbatim with original human phrasing and typos.",
+  "queries": [
+    {
+      "id": "SH-EU-A01",
+      "question": "How are the song getting played and will they play without internet?",
+      "answerable": true,
+      "persona": "end_user",
+      "ground_truth": {
+        "file_path": "frontend/src/store/playerStore.js",
+        "start_line": 45,
+        "end_line": 63
+      },
+      "evidence": "resolveSaavnUrl() streams tracks via JioSaavn downloadUrl or GET /api/saavn/songs/:id; sw.js:21-35 explicitly skips caching /api/, saavncdn.com, and jiosaavn, so tracks cannot play offline."
+    },
+    {
+      "id": "SH-EU-A02",
+      "question": "How do new song apper in the queue as the songs get less?",
+      "answerable": true,
+      "persona": "end_user",
+      "ground_truth": {
+        "file_path": "frontend/src/store/playerStore.js",
+        "start_line": 505,
+        "end_line": 545
+      },
+      "evidence": "fetchSuggestions() calls GET /api/saavn/songs/:id/suggestions when queue length drops below QUEUE_REFILL_AT (10) (playerStore.js:264-267, 500-502), filters duplicates, pre-resolves URLs, and appends up to QUEUE_MAX (20)."
+    },
+    {
+      "id": "SH-EU-A03",
+      "question": "what happens to the queue when the song finishes?",
+      "answerable": true,
+      "persona": "end_user",
+      "ground_truth": {
+        "file_path": "frontend/src/store/playerStore.js",
+        "start_line": 167,
+        "end_line": 268
+      },
+      "evidence": "Audio 'ended' handler restarts on repeat==='one', plays history tail on empty queue + repeat==='all' (else stops), or picks next track (index 0 or random if shuffle), removes it into newQueue, moves currentSong to history, and refills queue if <10."
+    },
+    {
+      "id": "SH-EU-A04",
+      "question": "how does login work? like how does the flow goes",
+      "answerable": true,
+      "persona": "end_user",
+      "ground_truth": {
+        "file_path": "frontend/src/store/authStore.js",
+        "start_line": 30,
+        "end_line": 38
+      },
+      "evidence": "useAuthStore.login() POSTs /api/auth/login (backend authController.js:57-91), persists access_token and refresh_token in localStorage, decodes JWT via decodeToken(), updates user/token state, calls loadLibrary(), and redirects to '/'."
+    },
+    {
+      "id": "SH-EU-A05",
+      "question": "what happens in the backend when i search a song?",
+      "answerable": true,
+      "persona": "end_user",
+      "ground_truth": {
+        "file_path": "backend/src/controllers/saavnController.js",
+        "start_line": 31,
+        "end_line": 35
+      },
+      "evidence": "searchSongs() reads query and limit (default 20) from req.query and calls proxy() to forward GET /api/search/songs to process.env.SAAVN_URL (returning 502 if unavailable)."
+    },
+    {
+      "id": "SH-EU-A06",
+      "question": "Does the spotify importer gives exact match?",
+      "answerable": true,
+      "persona": "end_user",
+      "ground_truth": {
+        "file_path": "frontend/src/pages/SettingsPage.jsx",
+        "start_line": 35,
+        "end_line": 54
+      },
+      "evidence": "No exact-match verification: SpotifyImport calls /api/saavn/search/songs?query=<title artist>&limit=3 and blindly selects d?.data?.results?.[0] (line 45) for each Spotify track."
+    },
+    {
+      "id": "SH-EU-A07",
+      "question": "what happens when i open the app after some hours?",
+      "answerable": true,
+      "persona": "end_user",
+      "ground_truth": {
+        "file_path": "frontend/src/utils/api.js",
+        "start_line": 55,
+        "end_line": 112
+      },
+      "evidence": "On reopen, authStore.fetchMe() (authStore.js:54-88) calls /api/auth/me; if the access token expired (401), api.js response interceptor refreshes via POST /api/auth/refresh and retries, logging out only on 4xx refresh failure; playerStore.loadSession() (lines 22-32) restores last song/queue/progress from localStorage."
+    },
+    {
+      "id": "SH-EU-A08",
+      "question": "Can i combine two playlist and play as 1 queue?",
+      "answerable": true,
+      "persona": "end_user",
+      "ground_truth": {
+        "file_path": "frontend/src/pages/LibraryPage.jsx",
+        "start_line": 65,
+        "end_line": 69
+      },
+      "evidence": "[FLAGGED NUANCE: negative-answerable] LibraryPage.playAll() calls playSong(first, { fromQueue: true, updatedQueue: rest }), replacing the active queue (playerStore.js:426). No merge/combine-playlists feature exists; individual tracks can only be appended via addToQueue()."
+    },
+    {
+      "id": "SH-EU-A09",
+      "question": "what is the registration process??",
+      "answerable": true,
+      "persona": "end_user",
+      "ground_truth": {
+        "file_path": "backend/src/controllers/authController.js",
+        "start_line": 4,
+        "end_line": 54
+      },
+      "evidence": "signup() checks profiles for duplicate username (409), creates Supabase auth user via supabase.auth.signUp() with username metadata, upserts a profiles row, and returns 201 asking the user to confirm via email (validated by validate.js:3-12)."
+    },
+    {
+      "id": "SH-EU-A10",
+      "question": "Can i use it without login?",
+      "answerable": true,
+      "persona": "end_user",
+      "ground_truth": {
+        "file_path": "frontend/src/App.jsx",
+        "start_line": 67,
+        "end_line": 82
+      },
+      "evidence": "No for app features: only /login and /privacy are public routes; protected routes (/, /search, /library, /liked, /settings) render <AuthPage /> when token is falsy."
+    },
+    {
+      "id": "SH-EU-A11",
+      "question": "Where do we get the song from?",
+      "answerable": true,
+      "persona": "end_user",
+      "ground_truth": {
+        "file_path": "backend/src/controllers/saavnController.js",
+        "start_line": 5,
+        "end_line": 16
+      },
+      "evidence": "Backend proxy() fetches catalog/stream metadata from the server-side JioSaavn API endpoint configured in process.env.SAAVN_URL (also noted in playerStore.js:474: 'All songs are Saavn-sourced')."
+    },
+    {
+      "id": "SH-EU-A12",
+      "question": "can i add a song to the queue when the song is playing?",
+      "answerable": true,
+      "persona": "end_user",
+      "ground_truth": {
+        "file_path": "frontend/src/store/playerStore.js",
+        "start_line": 620,
+        "end_line": 635
+      },
+      "evidence": "Yes: addToQueue(song) appends to the live queue (and playNext(song) inserts at the front) without interrupting playback, saves session to localStorage, shows a toast, and pre-resolves downloadUrl if missing."
+    },
+    {
+      "id": "SH-EU-A13",
+      "question": "what happens when net get cut off when a song is playying?",
+      "answerable": true,
+      "persona": "end_user",
+      "ground_truth": {
+        "file_path": "frontend/src/store/playerStore.js",
+        "start_line": 271,
+        "end_line": 282
+      },
+      "evidence": "Audio 'error' handler auto-skips to nextSong() after 1500ms if queue.length > 0, else calls setIsPlaying(false). On URL resolution failure (lines 486-491), it sets saavnUnavailable=true and shows a 'Stream unavailable' toast. api.js:103-106 avoids logging out on network errors."
+    },
+    {
+      "id": "SH-EU-A14",
+      "question": "why does the added song in queue are some times different?",
+      "answerable": true,
+      "persona": "end_user",
+      "ground_truth": {
+        "file_path": "frontend/src/store/playerStore.js",
+        "start_line": 620,
+        "end_line": 627
+      },
+      "evidence": "[FLAGGED LABEL CONFLICT/AMBIGUOUS] addToQueue() appends the passed song object verbatim with no track substitution. No queue-mismatch bug exists in code; perceived different tracks can only come from shuffle selection (playerStore.js:193,558), auto-queue fetchSuggestions() (lines 505-545), or Spotify import's top-1 search match (SettingsPage.jsx:44-45)."
+    },
+    {
+      "id": "SH-EU-A15",
+      "question": "why does the app stop playing somtimes when a call comes?",
+      "answerable": false,
+      "persona": "end_user",
+      "ground_truth": null,
+      "evidence": "No telephony/call-interruption/audiointerrupt handler exists in the pinned Song codebase (regex /telephony|incoming.?call|phone.?call|audiointerrupt/i returned 0 hits in JS/JSX/backend source). Stopping during incoming calls is OS audio-focus behavior outside repo scope; only a generic <audio> 'pause' listener exists (frontend/src/store/playerStore.js:299-305)."
+    },
+    {
+      "id": "SH-DEV-A01",
+      "question": "what does isRefreshes does?",
+      "answerable": true,
+      "persona": "developer",
+      "ground_truth": {
+        "file_path": "frontend/src/utils/api.js",
+        "start_line": 16,
+        "end_line": 111
+      },
+      "evidence": "Real symbol is isRefreshing (lines 16, 73, 83, 109): module-scoped per-tab mutex flag preventing multiple concurrent 401 responses in the same tab from firing duplicate /api/auth/refresh requests; extra 401s queue into failedQueue until refresh resolves."
+    },
+    {
+      "id": "SH-DEV-A02",
+      "question": "why are we using decodeToken?",
+      "answerable": true,
+      "persona": "developer",
+      "ground_truth": {
+        "file_path": "frontend/src/utils/jwt.js",
+        "start_line": 5,
+        "end_line": 25
+      },
+      "evidence": "decodeToken() safely base64url/UTF-8 decodes the JWT payload and validates a non-empty string 'sub' claim; authStore.js (lines 10, 23, 34, 83) uses it to hydrate user identity synchronously from localStorage and stay logged in offline on network/timeout errors."
+    },
+    {
+      "id": "SH-DEV-A03",
+      "question": "what happens at backend when we call getPlaylistSongs?",
+      "answerable": true,
+      "persona": "developer",
+      "ground_truth": {
+        "file_path": "backend/src/controllers/libraryController.js",
+        "start_line": 145,
+        "end_line": 159
+      },
+      "evidence": "getPlaylistSongs() (GET /api/library/playlists/:id/songs, behind requireAuth) queries Supabase table playlist_songs via supabaseAdmin filtered by playlist_id, ordered ascending by position, and returns { songs: data } (or 500 on error)."
+    },
+    {
+      "id": "SH-DEV-A04",
+      "question": "What will be effected if i update releaseWakeLock?",
+      "answerable": true,
+      "persona": "developer",
+      "ground_truth": {
+        "file_path": "frontend/src/utils/audioSession.js",
+        "start_line": 62,
+        "end_line": 67
+      },
+      "evidence": "releaseWakeLock() releases the screen WakeLockSentinel and nulls wakeLock; its sole call site is playerStore.js:303 inside the <audio> 'pause' listener, so changing it affects wake-lock cleanup and re-acquisition when playback pauses on mobile."
+    },
+    {
+      "id": "SH-DEV-A05",
+      "question": "What details do we get using fetchMe?",
+      "answerable": true,
+      "persona": "developer",
+      "ground_truth": {
+        "file_path": "frontend/src/store/authStore.js",
+        "start_line": 54,
+        "end_line": 88
+      },
+      "evidence": "fetchMe() calls GET /api/auth/me (15s timeout), sets user to the returned profile object (data) and token to the latest localStorage access_token (or falls back to decodeToken() returning { id, email, username } on network/timeout error), then calls loadLibrary()."
+    },
+    {
+      "id": "SH-DEV-A06",
+      "question": "what operation can be performed using BottomSheet?",
+      "answerable": true,
+      "persona": "developer",
+      "ground_truth": {
+        "file_path": "frontend/src/components/SongCard.jsx",
+        "start_line": 80,
+        "end_line": 98
+      },
+      "evidence": "BottomSheet (SongCard.jsx:17-104) exposes Like/Unlike, Play now, Play next, Add to queue, and Add to playlist (lists user playlists) actions."
+    },
+    {
+      "id": "SH-DEV-A07",
+      "question": "what are the rateLimit used in this app?",
+      "answerable": true,
+      "persona": "developer",
+      "ground_truth": {
+        "file_path": "backend/src/middleware/rateLimiter.js",
+        "start_line": 4,
+        "end_line": 37
+      },
+      "evidence": "Defines four express-rate-limit limiters: apiLimiter (200 / 15 min), authLimiter (10 / 15 min), refreshLimiter (30 / 15 min), and musicLimiter (30 / 1 min)."
+    },
+    {
+      "id": "SH-DEV-A08",
+      "question": "why useToastStore is being used?",
+      "answerable": true,
+      "persona": "developer",
+      "ground_truth": {
+        "file_path": "frontend/src/store/toastStore.js",
+        "start_line": 16,
+        "end_line": 58
+      },
+      "evidence": "useToastStore is a Zustand store managing transient notifications (success/error/info/dismiss), deduplicating identical visible messages by resetting their timer and capping active alerts at MAX_TOASTS=4 (rendered by ToastContainer.jsx)."
+    },
+    {
+      "id": "SH-DEV-A09",
+      "question": "difference between saveSession and loadSession?",
+      "answerable": true,
+      "persona": "developer",
+      "ground_truth": {
+        "file_path": "frontend/src/store/playerStore.js",
+        "start_line": 13,
+        "end_line": 32
+      },
+      "evidence": "saveSession(state) serializes and writes currentSong, queue, progress, history, and stationId into localStorage keys; loadSession() reads and JSON-parses them back on init with empty/null/0 fallback defaults."
+    },
+    {
+      "id": "SH-DEV-A10",
+      "question": "what will removeSongFromPlaylist do if multiple songs are there with same name?",
+      "answerable": true,
+      "persona": "developer",
+      "ground_truth": {
+        "file_path": "backend/src/controllers/libraryController.js",
+        "start_line": 195,
+        "end_line": 209
+      },
+      "evidence": "Matches by unique saavn_id, not title/name: backend deletes .eq('playlist_id', id).eq('saavn_id', songId) and frontend libraryStore.js:218-228 filters by s.id !== id, so other songs sharing the same title are unaffected (duplicate entries of the same saavn_id would all be removed)."
+    },
+    {
+      "id": "SH-DEV-A11",
+      "question": "what is the use of BroadcastChannel in this project?",
+      "answerable": true,
+      "persona": "developer",
+      "ground_truth": {
+        "file_path": "frontend/src/utils/api.js",
+        "start_line": 27,
+        "end_line": 45
+      },
+      "evidence": "Creates BroadcastChannel('auth_token_sync') to sync TOKEN_REFRESHED (updates localStorage and flushes failedQueue in other tabs) and LOGOUT (clears tokens and redirects to /login) post-hoc across same-origin tabs (postMessage at lines 92-96, 119)."
+    },
+    {
+      "id": "SH-DEV-A12",
+      "question": "what error is getApiErrorMessag handling?",
+      "answerable": true,
+      "persona": "developer",
+      "ground_truth": {
+        "file_path": "frontend/src/utils/api.js",
+        "start_line": 124,
+        "end_line": 129
+      },
+      "evidence": "Real symbol is getApiErrorMessage(err, fallback): extracts trimmed err.response.data.error or .message, returns 'Network error — check your connection' when err.response is missing, otherwise returns fallback."
+    },
+    {
+      "id": "SH-DEV-A13",
+      "question": "what changes we have to make in applyTheme to get a new theme?",
+      "answerable": true,
+      "persona": "developer",
+      "ground_truth": {
+        "file_path": "frontend/src/utils/theme.js",
+        "start_line": 1,
+        "end_line": 31
+      },
+      "evidence": "Add the new theme entry to THEMES (lines 1-5) and extend applyTheme() (lines 9-31), which currently uses a binary isDark vs light branch setting 7 CSS custom properties (--bg-void, --bg-surface, --bg-glass, --border-thin, --text-primary, --text-secondary, --text-muted)."
+    },
+    {
+      "id": "SH-DEV-A14",
+      "question": " why is there a function called handleCopy?",
+      "answerable": true,
+      "persona": "developer",
+      "ground_truth": {
+        "file_path": "frontend/src/App.jsx",
+        "start_line": 45,
+        "end_line": 59
+      },
+      "evidence": "handleCopy is a document 'copy' event listener that blocks copying text anywhere outside editable form controls (input, textarea, [contenteditable='true'])."
+    },
+    {
+      "id": "SH-DEV-A15",
+      "question": "when does NotFoundPage get triggered?",
+      "answerable": true,
+      "persona": "developer",
+      "ground_truth": {
+        "file_path": "frontend/src/App.jsx",
+        "start_line": 78,
+        "end_line": 81
+      },
+      "evidence": "Rendered by catch-all <Route path='*'> whenever no defined route matches: inside AppLayout when token is present (line 78), or with standalone prop for unauthenticated visitors (line 81)."
+    },
+    {
+      "id": "SH-EU-U01",
+      "question": "can i login using apple id to get my apple music songs?",
+      "answerable": false,
+      "persona": "end_user",
+      "ground_truth": null,
+      "evidence": "Full-repo regex /apple\\s*id|apple\\s*music|applemusic|sign\\s*in\\s*with\\s*apple|apple\\.com/i returned 0 hits in pinned Song workspace (song_clean_pinned)."
+    },
+    {
+      "id": "SH-EU-U02",
+      "question": "how to play a music video in the app?",
+      "answerable": false,
+      "persona": "end_user",
+      "ground_truth": null,
+      "evidence": "Full-repo regex /<video|music\\s*video|video_url|videoUrl|youtube.*video|mp4|webm/i returned 0 hits in JS/JSX source (1 legacy SQL column yt_video_id in backend/supabase_setup.sql:32, 1 integrity hash substring in frontend/package-lock.json:454) — not present."
+    },
+    {
+      "id": "SH-EU-U03",
+      "question": "How does an induction motor works?",
+      "answerable": false,
+      "persona": "end_user",
+      "ground_truth": null,
+      "evidence": "Out-of-domain; full-repo regex /induction\\s*motor|stator|rotor|electromagnetic/i returned 0 hits in pinned Song workspace."
+    },
+    {
+      "id": "SH-EU-U04",
+      "question": "How does sha256 protect this app?",
+      "answerable": false,
+      "persona": "end_user",
+      "ground_truth": null,
+      "evidence": "Full-repo regex /sha[-_]?256|sha2|createhash|crypto\\.subtle|digest\\(/i returned 0 hits in JS/JSX/backend code (1 Android TWA cert fingerprint key 'sha256_cert_fingerprints' in frontend/public/.well-known/assetlinks.json:6, not indexed and not app crypto logic) — not present."
+    },
+    {
+      "id": "SH-EU-U05",
+      "question": "why does light speed has a limit?",
+      "answerable": false,
+      "persona": "end_user",
+      "ground_truth": null,
+      "evidence": "Out-of-domain; full-repo regex /speed\\s+of\\s+light|light\\s*speed|relativity|299792458/i returned 0 hits in pinned Song workspace."
+    },
+    {
+      "id": "SH-DEV-U01",
+      "question": "how isolama alive helps the app?",
+      "answerable": false,
+      "persona": "developer",
+      "ground_truth": null,
+      "evidence": "Full-repo regex /ollama|isolama|llm|qwen|llama/i returned 0 hits in JS/JSX/backend code (3 mentions of 'LLM scrapers' in frontend/public/robots.txt:2 and frontend/docs/superpowers/*, 1 lockfile integrity substring) — not present."
+    },
+    {
+      "id": "SH-DEV-U02",
+      "question": "how the fastapi backend works?",
+      "answerable": false,
+      "persona": "developer",
+      "ground_truth": null,
+      "evidence": "Full-repo regex /fastapi|uvicorn|pydantic|starlette/i returned 0 hits in pinned Song workspace (Song uses Express.js, not FastAPI)."
+    },
+    {
+      "id": "SH-DEV-U03",
+      "question": "how does importapplemusic works",
+      "answerable": false,
+      "persona": "developer",
+      "ground_truth": null,
+      "evidence": "Full-repo regex /importapplemusic|apple\\s*music|import.*apple/i returned 0 hits in pinned Song workspace (only Spotify import exists)."
+    },
+    {
+      "id": "SH-DEV-U04",
+      "question": "how to build a quantum file sharing server?",
+      "answerable": false,
+      "persona": "developer",
+      "ground_truth": null,
+      "evidence": "Out-of-domain; full-repo regex /quantum|qubit|entanglement|qkd/i returned 0 hits in pinned Song workspace."
+    },
+    {
+      "id": "SH-DEV-U05",
+      "question": "will there be IsUser ture or flase for a valid user?",
+      "answerable": false,
+      "persona": "developer",
+      "ground_truth": null,
+      "evidence": "Full-repo regex /\\bIsUser\\b|\\bis_user\\b/i returned 0 hits in pinned Song workspace."
+    }
+  ]
+}
