@@ -36,10 +36,64 @@ import config
 # ---------------------------------------------------------------------------
 # tree-sitter setup
 # ---------------------------------------------------------------------------
+def _load_tree_sitter_api():
+    """Return ``(get_language, get_parser)`` compatible with tree-sitter >= 0.22.
+
+    tree-sitter-languages 1.10.x calls ``Language(path, name)``, which raises
+    TypeError on tree-sitter >= 0.22 where ``Language`` wraps a PyCapsule
+    pointer and ``Parser(language)`` binds the language.
+    """
+    import ctypes
+    import os
+    from functools import lru_cache
+
+    import tree_sitter
+    import tree_sitter_languages
+
+    try:
+        tree_sitter_languages.get_language("typescript")
+        return tree_sitter_languages.get_language, tree_sitter_languages.get_parser
+    except TypeError:
+        pass
+
+    pkg_dir = os.path.dirname(tree_sitter_languages.__file__)
+    lib_path = next(
+        (
+            os.path.join(pkg_dir, name)
+            for name in ("languages.dll", "languages.so", "languages.dylib")
+            if os.path.exists(os.path.join(pkg_dir, name))
+        ),
+        None,
+    )
+    if lib_path is None:
+        raise RuntimeError("Could not locate tree_sitter_languages shared library.")
+
+    lib = ctypes.cdll.LoadLibrary(lib_path)
+    capsule_new = ctypes.pythonapi.PyCapsule_New
+    capsule_new.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_void_p]
+    capsule_new.restype = ctypes.py_object
+
+    @lru_cache(maxsize=None)
+    def _compat_get_language(name: str):
+        symbol_name = f"tree_sitter_{name.replace('-', '_')}"
+        fn = getattr(lib, symbol_name)
+        fn.restype = ctypes.c_void_p
+        ptr = fn()
+        capsule = capsule_new(ptr, b"tree_sitter.Language", None)
+        return tree_sitter.Language(capsule)
+
+    def _compat_get_parser(name: str):
+        return tree_sitter.Parser(_compat_get_language(name))
+
+    return _compat_get_language, _compat_get_parser
+
+
 try:
-    from tree_sitter_languages import get_language, get_parser
+    get_language, get_parser = _load_tree_sitter_api()
     _HAS_TREE_SITTER = True
-except ImportError:
+except Exception:
+    get_language = None
+    get_parser = None
     _HAS_TREE_SITTER = False
 
 # Language name per file extension
@@ -206,38 +260,122 @@ def _make_chunk(source_bytes: bytes, file_path: str,
     )
 
 
-def _split_large_node(source_bytes: bytes, file_path: str, node) -> list[Chunk]:
+def _split_text_by_lines(
+    file_path: str,
+    text: str,
+    start_line: int,
+    max_chars: int = MAX_CHUNK_CHARS,
+) -> list[Chunk]:
+    """Split an oversized text span into line-aligned chunks <= max_chars.
+
+    Preserves exact 1-indexed line numbers from ``start_line``. Used only when
+    an AST node cannot be split further at named child boundaries.
+    """
+    lines = text.splitlines()
+    if not lines:
+        return []
+
+    chunks: list[Chunk] = []
+    i = 0
+    while i < len(lines):
+        j = i
+        cur_len = 0
+        while j < len(lines):
+            add_len = len(lines[j]) + (1 if j > i else 0)
+            if j > i and cur_len + add_len > max_chars:
+                break
+            cur_len += add_len
+            j += 1
+        chunk_text = "\n".join(lines[i:j])
+        if chunk_text.strip():
+            chunks.append(Chunk(
+                file_path=file_path,
+                start_line=start_line + i,
+                end_line=start_line + j - 1,
+                text=chunk_text,
+                chunk_method="ast",
+            ))
+        i = j
+    return chunks
+
+
+def _merge_exact_coord_dups(chunks: list[Chunk]) -> list[Chunk]:
+    """Merge chunks that share an identical (file_path, start_line, end_line)."""
+    merged: list[Chunk] = []
+    seen_idx: dict[tuple[str, int, int], int] = {}
+    for ch in chunks:
+        key = (ch.file_path, ch.start_line, ch.end_line)
+        if key in seen_idx:
+            prev = merged[seen_idx[key]]
+            if ch.text not in prev.text:
+                prev.text = f"{prev.text}\n{ch.text}"
+        else:
+            seen_idx[key] = len(merged)
+            merged.append(ch)
+    return merged
+
+
+def _split_large_node(
+    source_bytes: bytes,
+    file_path: str,
+    node,
+    _depth: int = 0,
+) -> list[Chunk]:
     """
     A node exceeded MAX_CHUNK_CHARS.  Split at its direct children using the
     same grouping logic as the top-level walker, then fall back to line windows
-    if the node has too few children to split meaningfully.
+    (bounded by MAX_CHUNK_CHARS) if the node has too few children or stays too
+    large after recursion.
     """
     children = [c for c in node.children if c.is_named]
-    if len(children) < 2:
-        # Can't split further — emit as one chunk even if large
+    if len(children) < 2 or _depth >= 8:
         text = _node_text(source_bytes, node)
-        return [Chunk(
-            file_path=file_path,
-            start_line=_node_start_line(node),
-            end_line=_node_end_line(node),
-            text=text,
-            chunk_method="ast",
-        )]
+        if len(text) <= MAX_CHUNK_CHARS:
+            return [Chunk(
+                file_path=file_path,
+                start_line=_node_start_line(node),
+                end_line=_node_end_line(node),
+                text=text,
+                chunk_method="ast",
+            )]
+        return _split_text_by_lines(file_path, text, _node_start_line(node))
 
-    return _group_nodes_into_chunks(source_bytes, file_path, children)
+    sub_chunks = _group_nodes_into_chunks(source_bytes, file_path, children, _depth=_depth + 1)
+    # Safety net: guarantee no emitted sub-chunk still exceeds MAX_CHUNK_CHARS
+    bounded: list[Chunk] = []
+    for ch in sub_chunks:
+        if len(ch.text) > MAX_CHUNK_CHARS:
+            bounded.extend(_split_text_by_lines(file_path, ch.text, ch.start_line))
+        else:
+            bounded.append(ch)
+    return bounded
 
 
-def _group_nodes_into_chunks(source_bytes: bytes, file_path: str,
-                              nodes: list) -> list[Chunk]:
+def _group_nodes_into_chunks(
+    source_bytes: bytes,
+    file_path: str,
+    nodes: list,
+    _depth: int = 0,
+) -> list[Chunk]:
     """
     Core grouping logic: walk `nodes`, batch small ones, emit interesting
-    ones as their own chunks (with leading comments attached), and split
-    oversized ones recursively.
+    ones as their own chunks (with leading and inline trailing comments
+    attached), and split oversized ones recursively.
     """
     chunks: list[Chunk] = []
     batch_start: Optional[object] = None
-    batch_end:   Optional[object] = None
+    batch_end: Optional[object] = None
     batch_chars = 0
+    consumed: set[int] = set()
+
+    def _trailing_comment_idx(idx: int, node) -> Optional[int]:
+        """Return index of an inline trailing comment on the same line, if any."""
+        next_idx = idx + 1
+        if next_idx < len(nodes):
+            nxt = nodes[next_idx]
+            if nxt.is_named and nxt.type == "comment" and nxt.start_point[0] == node.end_point[0]:
+                return next_idx
+        return None
 
     def flush_batch():
         nonlocal batch_start, batch_end, batch_chars
@@ -245,48 +383,93 @@ def _group_nodes_into_chunks(source_bytes: bytes, file_path: str,
             return
         text = source_bytes[batch_start.start_byte:batch_end.end_byte].decode("utf-8", errors="replace")
         if text.strip():
-            chunks.append(Chunk(
-                file_path=file_path,
-                start_line=_node_start_line(batch_start),
-                end_line=_node_end_line(batch_end),
-                text=text,
-                chunk_method="ast",
-            ))
+            if len(text) > MAX_CHUNK_CHARS:
+                chunks.extend(_split_text_by_lines(file_path, text, _node_start_line(batch_start)))
+            else:
+                chunks.append(Chunk(
+                    file_path=file_path,
+                    start_line=_node_start_line(batch_start),
+                    end_line=_node_end_line(batch_end),
+                    text=text,
+                    chunk_method="ast",
+                ))
         batch_start = batch_end = None
         batch_chars = 0
 
-    for node in nodes:
-        if not node.is_named:
+    for idx, node in enumerate(nodes):
+        if idx in consumed or not node.is_named:
             continue
 
-        node_chars = node.end_byte - node.start_byte
         leading_comment = _find_leading_comment(node, nodes)
+        if leading_comment is not None:
+            lc_idx = nodes.index(leading_comment)
+            if lc_idx in consumed:
+                leading_comment = None
+
+        end_node = node
+        t_idx = _trailing_comment_idx(idx, node)
+        if t_idx is not None:
+            end_node = nodes[t_idx]
+            consumed.add(t_idx)
+
+        span_chars = end_node.end_byte - node.start_byte
 
         if node.type in _INTERESTING_TYPES:
             # Flush any accumulated batch first
             flush_batch()
 
-            # Build this chunk, including leading comment
-            chunk = _make_chunk(source_bytes, file_path, node, node,
-                                leading_comment=leading_comment)
+            # Build this chunk, including leading and any inline trailing comment
+            chunk = _make_chunk(
+                source_bytes, file_path, node, end_node,
+                leading_comment=leading_comment,
+            )
 
             if len(chunk.text) > MAX_CHUNK_CHARS:
-                # Too large — split at children
-                chunks.extend(_split_large_node(source_bytes, file_path, node))
+                node_text = _node_text(source_bytes, node)
+                if len(node_text) > MAX_CHUNK_CHARS:
+                    chunks.extend(_split_large_node(source_bytes, file_path, node, _depth=_depth))
+                else:
+                    # Leading/trailing comment alone pushed it over — emit node cleanly
+                    chunks.append(Chunk(
+                        file_path=file_path,
+                        start_line=_node_start_line(node),
+                        end_line=_node_end_line(node),
+                        text=node_text,
+                        chunk_method="ast",
+                    ))
             else:
                 chunks.append(chunk)
         else:
-            # Small/uninteresting node — accumulate into batch
+            # Oversized uninteresting node (e.g., statement_block, arrow body, JSX tree)
+            if span_chars > MAX_CHUNK_CHARS:
+                flush_batch()
+                node_text = _node_text(source_bytes, node)
+                if len(node_text) > MAX_CHUNK_CHARS:
+                    chunks.extend(_split_large_node(source_bytes, file_path, node, _depth=_depth))
+                else:
+                    chunks.extend(
+                        _split_text_by_lines(
+                            file_path,
+                            source_bytes[node.start_byte:end_node.end_byte].decode("utf-8", errors="replace"),
+                            _node_start_line(node),
+                        )
+                    )
+                continue
+
+            # Start a new batch if appending this node would exceed MAX_CHUNK_CHARS
+            if batch_start is not None and (end_node.end_byte - batch_start.start_byte) > MAX_CHUNK_CHARS:
+                flush_batch()
+
             if batch_start is None:
                 batch_start = node
-            batch_end = node
-            batch_chars += node_chars
+            batch_end = end_node
+            batch_chars = batch_end.end_byte - batch_start.start_byte
 
             if batch_chars >= MIN_CHUNK_CHARS:
                 flush_batch()
 
     flush_batch()
-    return chunks
+    return _merge_exact_coord_dups(chunks) if _depth == 0 else chunks
 
 
 # ---------------------------------------------------------------------------
